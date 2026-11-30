@@ -990,7 +990,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026112701;
+const DASHBOARD_VERSION = 2026113001;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -1569,7 +1569,7 @@ function renderCelulasDir(){
     // como En producción / En cierre + "luego pausa, vuelve dd/mm". No recibe materias nuevas hasta que vuelva.
     const terminandoAntesDePausa = !activaEnEquipo && !!(asigActiva || cierre);
     const _vuelve = celulaDisponibleDesde(id);
-    const _vuelveTxt = _vuelve ? ' · vuelve '+String(_vuelve).slice(8,10)+'/'+String(_vuelve).slice(5,7) : '';
+    const _vuelveTxt = _vuelve ? ' · vuelve '+_dispTxt(_vuelve) : '';
     const statusLabel = terminandoAntesDePausa ? (asigActiva ? 'En producción' : 'En cierre')+' · luego pausa'+_vuelveTxt
       : !activaEnEquipo ? '⏸ Pausado'+_vuelveTxt : asigActiva ? 'En producción' : cierre ? 'En cierre' : 'Libre';
     const statusColor = terminandoAntesDePausa ? '#b45309' : !activaEnEquipo ? '#6b7280' : asigActiva ? '#d97706' : cierre ? '#b45309' : '#16a34a';
@@ -3331,6 +3331,10 @@ function calcularFilasTiempos(){
     if(finPrev && asig>finPrev && teniaPendienteEn(g, finPrev, a.id, prevId)) return finPrev;
     return Math.max(finPrev||0, asig);
   };
+  // Regreso de una pausa (30-nov-2026): lo que la persona arranca después de volver no puede contar desde antes de que
+  // volviera (p. ej. terminó el lunes, estuvo en pausa y vuelve el miércoles 9:30 → su siguiente cuenta desde el miércoles 9:30).
+  // Solo afecta materias empezadas desde el regreso (o aún sin empezar): el historial de antes no cambia.
+  const regresoMs = g => { try{ const R=_dispMs(celulaDisponibleDesde(g.P)); return (R && R<=ahora) ? R : 0; }catch(e){ return 0; } };
   const empuja = (g, it, inicioMs, inicioAuto) => {
     const { a, info, completo, fin } = it;
     const persona = g.esVideo ? g.P : (CELULA_CFG[g.P]?.label || g.P);
@@ -3401,7 +3405,7 @@ function calcularFilasTiempos(){
       if(t0 >= TIEMPOS_RELOJ_MINIMO && it.a.status!==ST_REVISION && !ocupadaEn(t0, it.a.id)){
         const fa = finAntes(t0, it.a.id);
         const ancla = Math.max(anclaPlazo(g, it.a, fa, _prevId)||0, (_finApoyo && _finApoyo<=t0) ? _finApoyo : 0);
-        if(ancla){ const c = Math.max(ancla, TIEMPOS_RELOJ_MINIMO); if(c < t0){ inicio = c; auto = true; } }
+        if(ancla){ let c = Math.max(ancla, TIEMPOS_RELOJ_MINIMO); const R=regresoMs(g); if(R && R<=t0 && c<R) c=R; if(c < t0){ inicio = c; auto = true; } }
       } else if(t0 >= TIEMPOS_RELOJ_MINIMO && it.a.status!==ST_REVISION){
         // 26-nov-2026: la empezó sin haber terminado la atrasada (la tenía "En espera por atraso"): igual cuenta desde que
         // la atrasada venció, para que empezar en paralelo no sea una forma de saltarse el arrastre.
@@ -3460,7 +3464,7 @@ function calcularFilasTiempos(){
       for(let k=desdeIdx, n=0; k<cola.length && n<10; k++, n++){
         if(!ultFe || ultFe > ahora || ultFe < ESPERA_ENCADENA_DESDE) return;
         const it = cola[k];
-        const desde = Math.max(anclaPlazo(g, it.a, ultFe, ultId)||0, TIEMPOS_RELOJ_MINIMO);
+        const desde = Math.max(anclaPlazo(g, it.a, ultFe, ultId)||0, TIEMPOS_RELOJ_MINIMO, regresoMs(g));
         if(!desde || desde > ahora) return;
         const f = pushEspera(it, desde, ultId, ultNombre);
         ultId = it.a.id; ultNombre = it.a.nombre; ultFe = f.feEspera;
@@ -3468,7 +3472,7 @@ function calcularFilasTiempos(){
     };
     if(bloq){
       const it = cola[0];
-      const desde = Math.max(anclaPlazo(g, it.a, bloq.fechaEsperada.getTime(), bloq.asigId)||0, TIEMPOS_RELOJ_MINIMO);
+      const desde = Math.max(anclaPlazo(g, it.a, bloq.fechaEsperada.getTime(), bloq.asigId)||0, TIEMPOS_RELOJ_MINIMO, regresoMs(g));
       if(!desde || desde > ahora) return;
       const f = pushEspera(it, desde, bloq.asigId, bloq.asigNombre);
       encadenar(it.a.id, it.a.nombre, f.feEspera, 1);
@@ -3476,8 +3480,9 @@ function calcularFilasTiempos(){
     }
     const sig = cola[0];
     const faS = finAntes(ahora, sig.a.id);
-    const ancla = Math.max(anclaPlazo(g, sig.a, faS, _prevId)||0, _finApoyo||0);
+    let ancla = Math.max(anclaPlazo(g, sig.a, faS, _prevId)||0, _finApoyo||0);
     if(!ancla) return; // sin término previo ni hora de asignación: no se inventa un inicio
+    ancla = Math.max(ancla, regresoMs(g));
     const inicio = Math.max(ancla, TIEMPOS_RELOJ_MINIMO);
     if(inicio > ahora) return;
     empuja(g, sig, inicio, true);
@@ -4575,11 +4580,30 @@ function _filaEquipo(id){ return STATE.equipoEstado[id] || STATE.equipoEstado[EQ
 function celulaActiva(id){
   const enSheet = _filaEquipo(id);
   if(enSheet){
-    if(enSheet.disponibleDesde) return today() >= enSheet.disponibleDesde;
+    if(enSheet.disponibleDesde) return _disponibleYa(enSheet.disponibleDesde);
     if(typeof enSheet.activo === 'boolean') return enSheet.activo;
   }
   return !CELULA_CFG[id]?.pausada;
 }
+// "Disponible Desde" con hora (30-nov-2026, Juan Diego: Sofía y Fabián vuelven el miércoles 2-dic a las 9:30 a. m.):
+// la celda puede ser AAAA-MM-DD (todo el día, como siempre) o AAAA-MM-DD HH:MM en hora de Colombia.
+function _dispMs(d){
+  const m=/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2}))?$/.exec(String(d||'').trim()); if(!m) return 0;
+  return new Date(m[1]+'T'+String(m[2]||'00').padStart(2,'0')+':'+(m[3]||'00')+':00-05:00').getTime();
+}
+function _disponibleYa(d){
+  if(/^\d{4}-\d{2}-\d{2}$/.test(String(d))) return today() >= d;   // solo fecha: igual que antes
+  const ms=_dispMs(d); return ms ? Date.now() >= ms : true;
+}
+function _dispTxt(d){   // "02/12" o "02/12 9:30 a. m."
+  const s=String(d||''); if(!s) return '';
+  const m=/[ T](\d{1,2}):(\d{2})$/.exec(s); let t=s.slice(8,10)+'/'+s.slice(5,7);
+  if(m){ const h=+m[1]; t+=' '+((h%12)||12)+':'+m[2]+(h<12?' a. m.':' p. m.'); }
+  return t;
+}
+// Pausa corta: si la persona vuelve en 3 días o menos, conserva lo que tiene asignado sin empezar (su pre-asignada);
+// no se devuelve a la cola. En pausas más largas (vacaciones) se libera como siempre.
+const PAUSA_CORTA_MS = 3*24*3600*1000;
 function celulaDisponibleDesde(id){
   const enSheet = _filaEquipo(id);
   if(enSheet && enSheet.disponibleDesde) return enSheet.disponibleDesde;
@@ -4594,7 +4618,7 @@ function encontrarCelulaDisponible(excluir=[]){
     if(excluir.includes(id)) return false; // p. ej. la persona de la que se está soltando la asignatura
     if(!celulaActiva(id)) return false; // pausada (Sheet, o respaldo en código)
     const disp = celulaDisponibleDesde(id);
-    if(disp && hoy < disp) return false; // aún no ha ingresado
+    if(disp && !_disponibleYa(disp)) return false; // aún no ha ingresado (o vuelve más tarde hoy)
     return true;
   });
 
@@ -5110,6 +5134,7 @@ function liberarAsignaturasDePausados(){
     if(asig.tipo!=='celula' || !asig.celula) return;
     if(asig.status==='Completada' || asig.status==='Pausada') return;
     if(celulaActiva(asig.celula)) return; // la persona sigue activa, no tocar
+    { const R=_dispMs(celulaDisponibleDesde(asig.celula)); if(R && R-Date.now()<=PAUSA_CORTA_MS) return; } // pausa corta: la conserva
     // OJO: revisamos solo SU frente (diseño), no la asignatura completa — si el video ya
     // arrancó pero el diseño de esta persona nunca empezó, sí se debe liberar su cupo.
     // Antes esto usaba arrancoAsig(asig) (cualquier sesión, diseño O video), y por eso una
@@ -8796,7 +8821,13 @@ async function cargarDesdeSheets(){
           nuevoEstado[id] = {
             activo: estadoTxt === 'activo' ? true : estadoTxt === 'pausado' ? false : true, // por defecto activo si la celda está mal escrita
             // Si la celda quedó como fecha de Sheets llega como "2026-11-16T05:00:00.000Z": se deja en AAAA-MM-DD local
-            disponibleDesde: (v=>{ if(!v) return ''; if(/^\d{4}-\d{2}-\d{2}$/.test(v)) return v; const d=new Date(v); return isNaN(d)?v:_ymdL(d); })(String(r[3]||'').trim())
+            // Con hora (30-nov-2026): "2026-12-02 09:30" o la fecha-hora de Sheets ("2026-12-02T14:30:00.000Z") → "2026-12-02 09:30" (hora Colombia)
+            disponibleDesde: (v=>{ if(!v) return ''; if(/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+              const mh=/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})$/.exec(v); if(mh) return mh[1]+' '+mh[2].padStart(2,'0')+':'+mh[3];
+              const d=new Date(v); if(isNaN(d)) return v;
+              const co=new Date(d.getTime()-5*3600*1000), hh=co.getUTCHours(), mi=co.getUTCMinutes();
+              if(hh===0 && mi===0) return _ymdL(d);
+              return co.toISOString().slice(0,10)+' '+String(hh).padStart(2,'0')+':'+String(mi).padStart(2,'0'); })(String(r[3]||'').trim())
           };
         });
         STATE.equipoEstado = nuevoEstado;
@@ -9470,7 +9501,7 @@ const _PQ_RESPUESTAS = [
      const m=metaSemanal(p.nombre, p.frente);
      const aus=AUSENCIAS.filter(x=>_mismaPersonaAus(x.persona,p.nombre) && x.hasta>=_ymdL(new Date()));
      return { titulo:(p.frente==='video'?'🎬 ':'🎨 ')+p.nombre,
-       html:(!activa?'<div style="color:#b45309"><b>⏸ En pausa</b>'+(celulaDisponibleDesde(p.id)?' · vuelve el '+_pqF(celulaDisponibleDesde(p.id)):'')+'</div>':'')+
+       html:(!activa?'<div style="color:#b45309"><b>⏸ En pausa</b>'+(celulaDisponibleDesde(p.id)?' · vuelve el '+_pqF(celulaDisponibleDesde(p.id))+(/[ T]\d/.test(celulaDisponibleDesde(p.id))?' '+_dispTxt(celulaDisponibleDesde(p.id)).slice(6):''):'')+'</div>':'')+
          (aus.length?'<div class="pq-mut">Ausencias: '+aus.map(x=>_pqEsc(x.motivo||'ausencia')+' '+_pqF(x.desde)+(x.hasta!==x.desde?' a '+_pqF(x.hasta):'')).join(' · ')+'</div>':'')+
          (mias.length?'<b>Sus materias:</b>'+_pqLista(mias,a=>_pqEstadoTxt(a)+' · lanza '+_pqF(a.fechaLimite)):'<div>No tiene materias abiertas.</div>')+
          (META_SEMANAL_ACTIVA && m.meta?'<div style="margin-top:6px"><b>🎯 Meta semanal:</b> '+m.hechos+'/'+m.meta+' ('+m.pct+' %)'+(m.cumplida?' 🎉':'')+'</div>':'') };
