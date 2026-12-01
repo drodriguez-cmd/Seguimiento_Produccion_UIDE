@@ -990,7 +990,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026113001;
+const DASHBOARD_VERSION = 2026120101;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -1313,14 +1313,15 @@ function _lanzElegirMes(m){
 }
 // ── Carrusel de meses (10-nov-2026, Juan Diego): una sola fila con flechas ‹ ›; al elegir un mes, la fila se mueve
 // para que quede a la vista. La posición se conserva cuando el dashboard se vuelve a dibujar (sincronización).
-let _lanzScroll = null, _lanzCentrar = true;
+let _lanzScroll = null, _lanzCentrar = true, _lanzCentradoEn = null;
 function _lanzFlechas(){
   const c=document.getElementById('lanz-carrusel'); if(!c) return;
   _lanzScroll = c.scrollLeft;
   const iz=document.getElementById('lanz-izq'), de=document.getElementById('lanz-der');
-  const hay = c.scrollWidth > c.clientWidth + 2;
-  if(iz) iz.style.display = hay && c.scrollLeft > 2 ? 'flex' : 'none';
-  if(de) de.style.display = hay && c.scrollLeft + c.clientWidth < c.scrollWidth - 2 ? 'flex' : 'none';
+  // 1-dic-2026: las flechas se ven siempre; se apagan cuando no hay más meses hacia ese lado
+  const puedeIz = c.scrollLeft > 2, puedeDe = c.scrollLeft + c.clientWidth < c.scrollWidth - 2;
+  if(iz){ iz.style.display='flex'; iz.disabled=!puedeIz; iz.style.opacity=puedeIz?'1':'.35'; iz.style.cursor=puedeIz?'pointer':'default'; }
+  if(de){ de.style.display='flex'; de.disabled=!puedeDe; de.style.opacity=puedeDe?'1':'.35'; de.style.cursor=puedeDe?'pointer':'default'; }
 }
 function _lanzMover(dir){
   const c=document.getElementById('lanz-carrusel'); if(!c) return;
@@ -1333,11 +1334,13 @@ function _lanzTrasDibujar(){
   const prev=c.style.scrollBehavior; c.style.scrollBehavior='auto';
   if(_lanzScroll!==null) c.scrollLeft=_lanzScroll;
   c.style.scrollBehavior=prev;
-  if(_lanzCentrar){
-    _lanzCentrar=false;
-    const on=c.querySelector('.lanz-mes[data-on="1"]');
-    if(on){ const cr=c.getBoundingClientRect(), r=on.getBoundingClientRect();
-      if(r.left < cr.left || r.right > cr.right) c.scrollTo({ left: c.scrollLeft + (r.left-cr.left) - (cr.width-r.width)/2, behavior: _lanzScroll===null?'auto':'smooth' }); }
+  // 1-dic-2026: con los meses anteriores a la izquierda, el mes elegido debe quedar a la vista. Solo se centra cuando el
+  // carrusel ya se ve (si se dibujó con la página oculta, se hace en el siguiente dibujo) o cuando cambia el mes elegido.
+  const on=c.querySelector('.lanz-mes[data-on="1"]');
+  if(on && c.clientWidth>0 && (_lanzCentrar || _lanzCentradoEn!==_lanzSelPintado)){
+    _lanzCentrar=false; _lanzCentradoEn=_lanzSelPintado;
+    { const cr=c.getBoundingClientRect(), r=on.getBoundingClientRect();
+      if(r.left < cr.left || r.right > cr.right){ c.style.scrollBehavior='auto'; c.scrollLeft = c.scrollLeft + (r.left-cr.left) - (cr.width-r.width)/2; c.style.scrollBehavior=prev; _lanzScroll=c.scrollLeft; } }
   }
   _lanzFlechas(); setTimeout(_lanzFlechas, 400);
 }
@@ -1367,7 +1370,8 @@ function lanzamientosHTML(todas){
     });
   }
   // El mes en curso sale siempre (aunque ya esté todo entregado: también es bueno verlo)
-  const mesesAbiertos=Object.keys(meses).filter(m=>m!=='sin' && (meses[m].faltan>0 || m===hoy.slice(0,7))).sort();
+  // 1-dic-2026 (Juan Diego): también los meses anteriores ya entregados (desde CRONO_DESDE), para poder mirar hacia atrás
+  const mesesAbiertos=Object.keys(meses).filter(m=>m!=='sin' && (meses[m].faltan>0 || m===hoy.slice(0,7) || (m>=CRONO_DESDE && m<hoy.slice(0,7)))).sort();
   if(meses.sin && meses.sin.faltan>0) mesesAbiertos.push('sin');
   if(!mesesAbiertos.length) return `<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px">No hay materias por entregar ✅</div>`;
   const nombreMes=m=>{ if(m==='sin') return 'Sin fecha'; const [y,mm]=m.split('-'); return _MESES[Number(mm)-1]+(y!==hoy.slice(0,4)?' '+y:''); };
@@ -1989,7 +1993,11 @@ const TAREAS_CELULA = {
   video:  ['Video Intro','Video Profesor','Geniallys RDA','Video','Generación de imágenes']
 };
 
-const TAREAS_CELULA_CON_CLASE = ['Creación de Guión Genially','Infografía','Genially','Generación de imágenes','HTML','Video','Video Intro','Video Profesor'];
+// 1-dic-2026 (Juan Diego): las infografías se generan todas a la vez (skill de ChatGPT) → un solo timer "Infografía" sin
+// clase, que marca las 3 (C1, C2 y C3). Las sesiones viejas por clase ("Infografía" + C1) siguen marcando su clase.
+const INFOGRAFIA_UNICA_DESDE = Date.parse('2026-12-01T00:00:00-05:00');
+const TAREAS_SIN_CLASE_UI = ['Infografía'];
+const TAREAS_CELULA_CON_CLASE = ['Creación de Guión Genially','Genially','Generación de imágenes','HTML','Video','Video Intro','Video Profesor'];
 // Tareas que requieren seleccionar clase (C1/C2/C3)
 const TAREAS_CON_CLASE = ['Generación de imágenes','Infografía','Genially','HTML','Video','Revisión HTML','Revisión infografías','Revisión Geniallys','Revisión videos','Revisión estructura general','Finalización de estructura Canvas'];
 
@@ -2185,9 +2193,9 @@ function _creditosEntregables(){
   if(_metaMem.firma===firma) return _metaMem.creditos;
   const vistos=new Set(), out=[];
   ss.filter(x=>Number(x.fin)>0).sort((a,b)=>Number(a.fin)-Number(b.fin)).forEach(x=>{
-    const m=_mapaEntregable(x.tarea, x.unidad); if(!m) return;
-    const k=(x.asigId||x.asigNombre)+'|'+m.unitKey+'|'+m.assetKey; if(vistos.has(k)) return; vistos.add(k);
-    out.push({ frente: m.unitKey==='global'?'video':'diseno', persona:x.persona, rol:x.rol, fin:Number(x.fin) });
+    _mapasEntregable(x.tarea, x.unidad, x.inicio).forEach(m=>{
+      const k=(x.asigId||x.asigNombre)+'|'+m.unitKey+'|'+m.assetKey; if(vistos.has(k)) return; vistos.add(k);
+      out.push({ frente: m.unitKey==='global'?'video':'diseno', persona:x.persona, rol:x.rol, fin:Number(x.fin) }); });
   });
   _metaMem={ firma, creditos:out }; return out;
 }
@@ -2375,7 +2383,8 @@ function cerrarAvance(){ const el=document.getElementById('modal-avance'); if(el
 function mostrarAvanceTimer(sesion, a, marcoNuevo, hayOtraVentana){
   try{
     if(!a || !marcoNuevo || hayOtraVentana) return false;
-    const map=_mapaEntregable(sesion.tarea, sesion.unidad); if(!map) return false;
+    const map=_mapaEntregable(sesion.tarea, sesion.unidad, sesion.inicio); if(!map) return false;
+    const _variasInf = _mapasEntregable(sesion.tarea, sesion.unidad, sesion.inicio).length>1;
     const esVideo = map.unitKey==='global';
     const total = esVideo ? ENTREGABLES_POR_MATERIA.video : ENTREGABLES_POR_MATERIA.diseno;
     const hechos = esVideo ? videoHechosAsig(a) : disenoHechosAsig(a);
@@ -2387,7 +2396,7 @@ function mostrarAvanceTimer(sesion, a, marcoNuevo, hayOtraVentana){
     let meta=''; if(META_SEMANAL_ACTIVA) try{ const m=metaSemanal(persona, esVideo?'video':'diseno'); if(m && m.meta>0) meta='<div style="font-size:12px;color:var(--muted);margin-top:8px">🎯 Meta semanal: <b>'+m.hechos+' de '+m.meta+'</b> entregables</div>'; }catch(e){}
     document.getElementById('modal-avance-tit').textContent = yo ? '¡Bien hecho'+(pila?', '+pila:'')+'! 🙌' : '¡'+(pila||'Se')+' completó un entregable! 🙌';
     document.getElementById('modal-avance-txt').innerHTML =
-      (yo?'Completaste':'Completó')+' <b>'+esc(_avNombre(map.unitKey, map.assetKey))+'</b> de <b>'+esc(a.nombre)+'</b>.'+
+      (yo?'Completaste':'Completó')+' <b>'+esc(_variasInf?'las infografías de las 3 clases':_avNombre(map.unitKey, map.assetKey))+'</b> de <b>'+esc(a.nombre)+'</b>.'+
       '<div style="margin:14px 0 4px;font-size:12px;font-weight:600">'+(esVideo?'🎬 Videos':'🎨 Diseño')+' de la materia: '+hechos+' de '+total+' ('+pct+' %)</div>'+
       '<div style="height:8px;background:var(--border);border-radius:5px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#16a34a;border-radius:5px"></div></div>'+
       (faltan.length
@@ -2641,35 +2650,45 @@ function reconstruirEntregablesDesdeSesiones(){
   let cambio=false;
   STATE.sesiones.forEach(x=>{
     const a=porId.get(x.asigId) || porNombre.get(x.asigNombre); if(!a || !a.assets) return;
-    const m=_mapaEntregable(x.tarea, x.unidad); if(!m || !a.assets[m.unitKey]) return;
-    if(!a.assets[m.unitKey][m.assetKey]){ a.assets[m.unitKey][m.assetKey]=true; cambio=true; }
+    _mapasEntregable(x.tarea, x.unidad, x.inicio).forEach(m=>{ if(!a.assets[m.unitKey]) return;
+      if(!a.assets[m.unitKey][m.assetKey]){ a.assets[m.unitKey][m.assetKey]=true; cambio=true; } });
   });
   return cambio;
 }
 
 // Qué entregable marca una tarea (combina tarea + clase si aplica, ej: "HTML" + "C1" → "HTML C1")
-function _mapaEntregable(tarea, unidad){
+function _mapaEntregable(tarea, unidad, ms){
   const tareaKey = (unidad && TAREAS_CON_CLASE.includes(tarea)) ? tarea+' '+unidad : tarea;
   // Intentar primero la key combinada, luego la tarea directa (para sesiones históricas con nombre completo)
-  return TAREA_ASSET_MAP[tareaKey] || TAREA_ASSET_MAP[tarea] || null;
+  return TAREA_ASSET_MAP[tareaKey] || TAREA_ASSET_MAP[tarea] || _mapasEntregable(tarea, unidad, ms)[0] || null;
+}
+// Todos los entregables que marca una tarea: uno, salvo la Infografía sin clase desde el 1-dic-2026, que marca las 3.
+function _mapasEntregable(tarea, unidad, ms){
+  if(tarea==='Infografía' && !unidad){
+    const t = Number(ms)||Date.now();
+    return t>=INFOGRAFIA_UNICA_DESDE ? ['u1','u2','u3'].map(u=>({ unitKey:u, assetKey:'infografia' })) : [];
+  }
+  const tareaKey = (unidad && TAREAS_CON_CLASE.includes(tarea)) ? tarea+' '+unidad : tarea;
+  const m = TAREA_ASSET_MAP[tareaKey] || TAREA_ASSET_MAP[tarea]; return m ? [m] : [];
 }
 function autoMarcarEntregable(asigId, tarea, silencioso=false, unidad=''){
   // El banner no es un entregable con casilla: cuenta por tener su sesión (timer de banner terminado).
   // Solo hay que reevaluar si con eso ya se puede cerrar la asignatura.
   if(/banner/i.test(tarea||'')){ if(!silencioso) verificarAutoCompletado(asigId); return; }
-  const map = _mapaEntregable(tarea, unidad);
-  if(!map) return; // tarea de proceso, no marca nada
+  const maps = _mapasEntregable(tarea, unidad);
+  if(!maps.length) return; // tarea de proceso, no marca nada
   const asig = STATE.asignaturas.find(a=>a.id===asigId);
   if(!asig) return;
-  if(asig.assets[map.unitKey][map.assetKey]) return; // ya estaba marcado
-  asig.assets[map.unitKey][map.assetKey] = true;
+  const nuevos = maps.filter(map=>asig.assets[map.unitKey] && !asig.assets[map.unitKey][map.assetKey]);
+  if(!nuevos.length) return; // ya estaba marcado
+  nuevos.forEach(map=>{ asig.assets[map.unitKey][map.assetKey] = true; });
   if(!silencioso){
     guardarEstadoLocal();
-    sheetGuardar('Entregables',
+    nuevos.forEach(map=>sheetGuardar('Entregables',
       ['ID Asignatura','Nombre','Unidad','Entregable','Estado','Fecha'],
       [asigId, asig.nombre, map.unitKey.toUpperCase(), map.assetKey, 'Completado (auto)', new Date().toLocaleString('es-CO')]
-    );
-    toast('✅ Entregable marcado automáticamente: '+tarea);
+    ));
+    toast('✅ Entregable marcado automáticamente: '+tarea+(nuevos.length>1?' ('+nuevos.length+' clases)':''));
     verificarAutoCompletado(asigId);
   }
 }
@@ -3334,7 +3353,7 @@ function calcularFilasTiempos(){
   // Regreso de una pausa (30-nov-2026): lo que la persona arranca después de volver no puede contar desde antes de que
   // volviera (p. ej. terminó el lunes, estuvo en pausa y vuelve el miércoles 9:30 → su siguiente cuenta desde el miércoles 9:30).
   // Solo afecta materias empezadas desde el regreso (o aún sin empezar): el historial de antes no cambia.
-  const regresoMs = g => { try{ const R=_dispMs(celulaDisponibleDesde(g.P)); return (R && R<=ahora) ? R : 0; }catch(e){ return 0; } };
+  const regresoMs = g => { try{ const R=_dispMs(celulaDisponibleDesde(g.P), _personaDeId(g.P)); return (R && R<=ahora) ? R : 0; }catch(e){ return 0; } };
   const empuja = (g, it, inicioMs, inicioAuto) => {
     const { a, info, completo, fin } = it;
     const persona = g.esVideo ? g.P : (CELULA_CFG[g.P]?.label || g.P);
@@ -4415,7 +4434,11 @@ function onTareaTimerChange(){
   const tareasRequiereClase = ['Generación de imágenes', 'HTML'];
   const requiereClase = tareasRequiereClase.includes(tarea);
   
-  if(asig?.tipo==='celula'){
+  if(TAREAS_SIN_CLASE_UI.includes(tarea)){
+    // Infografía (1-dic-2026): un solo timer para las 3 clases
+    unidadWrap.style.display = 'none'; const u=document.getElementById('t-unidad'); if(u) u.value='';
+    if(requiredSpan) requiredSpan.style.display='none'; if(errorDiv) errorDiv.style.display='none';
+  } else if(asig?.tipo==='celula'){
     // For célula: show clase only for Video and Genially RDA
     unidadWrap.style.display = TAREAS_CELULA_CON_CLASE.includes(tarea) ? '' : 'none';
   } else {
@@ -4580,21 +4603,30 @@ function _filaEquipo(id){ return STATE.equipoEstado[id] || STATE.equipoEstado[EQ
 function celulaActiva(id){
   const enSheet = _filaEquipo(id);
   if(enSheet){
-    if(enSheet.disponibleDesde) return _disponibleYa(enSheet.disponibleDesde);
+    if(enSheet.disponibleDesde) return _disponibleYa(enSheet.disponibleDesde, _personaDeId(id));
     if(typeof enSheet.activo === 'boolean') return enSheet.activo;
   }
   return !CELULA_CFG[id]?.pausada;
 }
 // "Disponible Desde" con hora (30-nov-2026, Juan Diego: Sofía y Fabián vuelven el miércoles 2-dic a las 9:30 a. m.):
 // la celda puede ser AAAA-MM-DD (todo el día, como siempre) o AAAA-MM-DD HH:MM en hora de Colombia.
-function _dispMs(d){
+// 1-dic-2026 (caso Gabriel): si la celda solo tiene fecha, la persona vuelve a las 6:00 a. m. de ese día en SU hora (inicio de
+// la jornada), no a las 12:00 a. m. Antes contaba desde la medianoche y, como today() es la fecha UTC, desde las 7 p. m.
+// del día anterior en Colombia: Gabriel recibió materia el 30-nov 7:09 p. m. y su plazo arrancó a las 12:00 a. m.
+function _dispMs(d, persona){
   const m=/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2}))?$/.exec(String(d||'').trim()); if(!m) return 0;
-  return new Date(m[1]+'T'+String(m[2]||'00').padStart(2,'0')+':'+(m[3]||'00')+':00-05:00').getTime();
+  if(m[2]===undefined){
+    const q=m[1].split('-').map(Number);
+    let tz=ZONA_HORARIA.CO; try{ tz=(zonaDePersona(persona||'').tz)||tz; }catch(e){}
+    try{ return _medianocheEnZona(q[0], q[1], q[2], tz) + JORNADA_INI_H*3600000; }catch(e){}
+    return new Date(m[1]+'T0'+JORNADA_INI_H+':00:00-05:00').getTime();
+  }
+  return new Date(m[1]+'T'+String(m[2]).padStart(2,'0')+':'+m[3]+':00-05:00').getTime();
 }
-function _disponibleYa(d){
-  if(/^\d{4}-\d{2}-\d{2}$/.test(String(d))) return today() >= d;   // solo fecha: igual que antes
-  const ms=_dispMs(d); return ms ? Date.now() >= ms : true;
+function _disponibleYa(d, persona){
+  const ms=_dispMs(d, persona); return ms ? Date.now() >= ms : true;
 }
+function _personaDeId(id){ return (CELULA_CFG[id] && CELULA_CFG[id].label) || id; }
 function _dispTxt(d){   // "02/12" o "02/12 9:30 a. m."
   const s=String(d||''); if(!s) return '';
   const m=/[ T](\d{1,2}):(\d{2})$/.exec(s); let t=s.slice(8,10)+'/'+s.slice(5,7);
@@ -4618,7 +4650,7 @@ function encontrarCelulaDisponible(excluir=[]){
     if(excluir.includes(id)) return false; // p. ej. la persona de la que se está soltando la asignatura
     if(!celulaActiva(id)) return false; // pausada (Sheet, o respaldo en código)
     const disp = celulaDisponibleDesde(id);
-    if(disp && !_disponibleYa(disp)) return false; // aún no ha ingresado (o vuelve más tarde hoy)
+    if(disp && !_disponibleYa(disp, _personaDeId(id))) return false; // aún no ha ingresado (o vuelve más tarde hoy)
     return true;
   });
 
@@ -5134,7 +5166,7 @@ function liberarAsignaturasDePausados(){
     if(asig.tipo!=='celula' || !asig.celula) return;
     if(asig.status==='Completada' || asig.status==='Pausada') return;
     if(celulaActiva(asig.celula)) return; // la persona sigue activa, no tocar
-    { const R=_dispMs(celulaDisponibleDesde(asig.celula)); if(R && R-Date.now()<=PAUSA_CORTA_MS) return; } // pausa corta: la conserva
+    { const R=_dispMs(celulaDisponibleDesde(asig.celula), _personaDeId(asig.celula)); if(R && R-Date.now()<=PAUSA_CORTA_MS) return; } // pausa corta: la conserva
     // OJO: revisamos solo SU frente (diseño), no la asignatura completa — si el video ya
     // arrancó pero el diseño de esta persona nunca empezó, sí se debe liberar su cupo.
     // Antes esto usaba arrancoAsig(asig) (cualquier sesión, diseño O video), y por eso una
@@ -5744,7 +5776,7 @@ function toggleClaseVisibility(tareaId, unidadId){
   const tarea=document.getElementById(tareaId)?.value||'';
   const unidadEl=document.getElementById(unidadId);
   if(!unidadEl) return;
-  const necesitaClase = TAREAS_CON_CLASE.includes(tarea);
+  const necesitaClase = TAREAS_CON_CLASE.includes(tarea) && !TAREAS_SIN_CLASE_UI.includes(tarea);
   unidadEl.closest('.fg').style.display = necesitaClase ? '' : 'none';
   if(!necesitaClase) unidadEl.value='';
 }
@@ -5823,8 +5855,8 @@ function _avisosInicioTimer(asig, rol, persona, tarea, unidad){
                ...(STATE.timersSheets||[]).filter(r=>!(STATE.timers||{})[r.id] && mismo(r)).map(r=>({p:r.persona, run:r.estado==='Activo', ms:r.estado==='Activo'?Date.now()-r.inicio:(r.minutosAcumulados||0)*60000}))];
   if(rep.length){ const r=rep[0];
     av.push(`<b>Ya existe un timer de ${esc(tarea)}${unidad?' '+esc(unidad):''} en esta materia</b>: de ${esc(r.p||'—')}, ${r.run?'corriendo':'en pausa'} (${fmtMs(r.ms||0)}). Si es tuyo, usa <b>▶ Reanudar</b> o <b>🙋 Es mío</b> en vez de crear otro, para no duplicar el tiempo.`); }
-  const map=_mapaEntregable(tarea, unidad);
-  if(map && asig.assets?.[map.unitKey]?.[map.assetKey]) av.push(`<b>${esc(tarea)}${unidad?' '+esc(unidad):''} ya está marcado como hecho</b> en esta materia.`);
+  const _maps=_mapasEntregable(tarea, unidad);
+  if(_maps.length && _maps.every(map=>asig.assets?.[map.unitKey]?.[map.assetKey])) av.push(`<b>${esc(tarea)}${unidad?' '+esc(unidad):''} ya está marcado como hecho</b> en esta materia.`);
   const otro = [...Object.values(STATE.timers||{}).filter(t=>t.running), ...(STATE.timersSheets||[]).filter(r=>!(STATE.timers||{})[r.id] && r.estado==='Activo')]
     .find(t=>_mismaPersonaAus(t.persona||'', persona) && !mismo(t));
   if(otro) av.push(`Ya tienes otro timer corriendo: <b>${esc(otro.tarea)}${otro.unidad?' '+esc(otro.unidad):''}</b> de ${esc(otro.asigNombre||'')}. Si cambias de tarea, páusalo primero.`);
@@ -5846,7 +5878,7 @@ function iniciarTimer(forzar){
     rol=document.getElementById('t-rol').value;
   }
   const tarea=document.getElementById('t-tarea').value;
-  const unidad=document.getElementById('t-unidad').value;
+  const unidad=TAREAS_SIN_CLASE_UI.includes(tarea) ? '' : document.getElementById('t-unidad').value;   // Infografía: las 3 clases
   const nombreInput=document.getElementById('t-nombre')?.value.trim()||'';
   if(!nombreInput){ toast('Elige tu nombre en la lista'); return; }
   
@@ -5998,8 +6030,8 @@ function completarTimer(id,nota='',minsManual=null){
   const dias=parseFloat((mins/480).toFixed(4)); // 480 min = 8h laborales
   const sesion={id:uid(),asigId:t.asigId,asigNombre:t.asigNombre,rol:t.rol,persona:t.persona,tarea:t.tarea,unidad:t.unidad,inicio:t.inicio,fin:Date.now(),mins,dias,notas:nota};
   const antesFelic=_frentesTerminados(STATE.asignaturas.find(x=>x.id===sesion.asigId));
-  const _mapAv=_mapaEntregable(sesion.tarea, sesion.unidad), _asigAv=STATE.asignaturas.find(x=>x.id===sesion.asigId);
-  const _yaEstaba = !!(_mapAv && _asigAv && _asigAv.assets && _asigAv.assets[_mapAv.unitKey] && _asigAv.assets[_mapAv.unitKey][_mapAv.assetKey]);
+  const _mapsAv=_mapasEntregable(sesion.tarea, sesion.unidad, sesion.inicio), _asigAv=STATE.asignaturas.find(x=>x.id===sesion.asigId);
+  const _yaEstaba = !!(_mapsAv.length && _asigAv && _asigAv.assets && _mapsAv.every(m=>_asigAv.assets[m.unitKey] && _asigAv.assets[m.unitKey][m.assetKey]));
   STATE.sesiones.unshift(sesion);
   delete STATE.timers[id]; delete STATE.intervals[id];
   if(STATE.timersSheets) STATE.timersSheets=STATE.timersSheets.filter(x=>x.id!==id); // desaparece de la vista al instante
@@ -6015,7 +6047,7 @@ function completarTimer(id,nota='',minsManual=null){
   recordarCierreSiToca(sesion.asigId, sesion.persona, sesion.rol);
   felicitarSiTermino(STATE.asignaturas.find(x=>x.id===sesion.asigId), antesFelic, _esDelFrenteT(sesion.persona, sesion.rol, true));
   celebrarMetaSiToca(sesion.persona, sesion.rol);   // si cumple la meta, su ventana sale después de esta
-  const _marcoNuevo = !!(_mapAv && _asigAv && !_yaEstaba && _asigAv.assets?.[_mapAv.unitKey]?.[_mapAv.assetKey]);
+  const _marcoNuevo = !!(_mapsAv.length && _asigAv && !_yaEstaba && _mapsAv.every(m=>_asigAv.assets?.[m.unitKey]?.[m.assetKey]));
   mostrarAvanceTimer(sesion, _asigAv, _marcoNuevo, _modalVisible('modal-cierre') || _modalVisible('modal-felicidades'));
 }
 
@@ -8165,21 +8197,26 @@ function renderCronograma(){
   // Meses visibles: desde CRONO_DESDE y solo mientras tengan algo pendiente
   const porMes = {};
   items.forEach(r=>{ (porMes[r.mes] = porMes[r.mes] || []).push(r); });
-  const meses = Object.keys(porMes).sort().filter(m=>!porMes[m].every(_cCerrada));
+  // 1-dic-2026 (Juan Diego): también los meses ya entregados (desde CRONO_DESDE), para poder mirar hacia atrás.
+  // Por defecto se abre el primer mes con algo pendiente (o el actual si tiene pendientes).
+  const meses = Object.keys(porMes).sort();
+  const conPend = meses.filter(m=>!porMes[m].every(_cCerrada));
   if(!meses.length){
     el.innerHTML = card('<div style="text-align:center;font-weight:600">🎉 Todo el cronograma desde '+_cMesLabel(CRONO_DESDE)+' está entregado</div>'); return;
   }
-  if(!meses.includes(_cronoMes)) _cronoMes = meses.includes(hoy.slice(0,7)) ? hoy.slice(0,7) : meses[0];
+  const _cronoPrimeraVez = !_cronoMes;
+  if(!meses.includes(_cronoMes)) _cronoMes = conPend.includes(hoy.slice(0,7)) ? hoy.slice(0,7) : (conPend[0] || meses[meses.length-1]);
 
   // Alertas: no han ingresado y ya debieron (de todos los meses visibles)
-  const sinIngresar = items.filter(r=>meses.includes(r.mes) && r.alerta==='sin_ingresar')
+  const sinIngresar = items.filter(r=>conPend.includes(r.mes) && r.alerta==='sin_ingresar')
     .sort((a,b)=>b.diasAtraso-a.diasAtraso);
 
   const chips = meses.map(m=>{
     const pend = porMes[m].filter(r=>!_cCerrada(r)).length;
     const alerta = porMes[m].some(r=>r.alerta==='sin_ingresar');
     const sel = m===_cronoMes;
-    return `<button onclick="cronoSetMes('${m}')" style="padding:8px 14px;border-radius:99px;border:1px solid ${sel?'var(--accent,#e8336d)':'var(--border)'};background:${sel?'rgba(232,51,109,.10)':'var(--bg2,#fff)'};color:${sel?'#be185d':'inherit'};font-size:12px;font-weight:600;cursor:pointer">${_cMesLabel(m)} <span style="opacity:.7">· ${pend} pend.</span>${alerta?' 🔴':''}</button>`;
+    const det = pend ? `· ${pend} pend.` : '· ✓ entregado';
+    return `<button onclick="cronoSetMes('${m}')" style="padding:8px 14px;border-radius:99px;border:1px solid ${sel?'var(--accent,#e8336d)':'var(--border)'};background:${sel?'rgba(232,51,109,.10)':'var(--bg2,#fff)'};color:${sel?'#be185d':pend?'inherit':'var(--muted)'};font-size:12px;font-weight:600;cursor:pointer">${_cMesLabel(m)} <span style="opacity:.7${pend?'':';color:#15803d'}">${det}</span>${alerta?' 🔴':''}</button>`;
   }).join('');
 
   const alertaHTML = sinIngresar.length ? `
@@ -8227,7 +8264,7 @@ function renderCronograma(){
       <td>${_cEstadoBadge(r)}<div style="font-size:11px;color:var(--muted);margin-top:3px">${_cPersona(r)}</div></td></tr>`;
   };
 
-  // Flechas ‹ › (13-nov-2026, Juan Diego): mes anterior / siguiente, solo entre los meses que aún tienen trabajo
+  // Flechas ‹ › (13-nov-2026, Juan Diego): mes anterior / siguiente (desde el 1-dic-2026 también los ya entregados)
   const _ci = meses.indexOf(_cronoMes), _cPrev = _ci>0 ? meses[_ci-1] : null, _cNext = _ci<meses.length-1 ? meses[_ci+1] : null;
   const _cFl = (m, txt, lbl) => `<button class="crono-flecha" ${m?`onclick="cronoSetMes('${m}')" title="${lbl}: ${_cMesLabel(m)}"`:'disabled'} aria-label="${lbl}">${txt}</button>`;
   el.innerHTML = `
@@ -8247,6 +8284,9 @@ function renderCronograma(){
       <thead><tr><th>Asignatura</th><th>Programa</th><th>Se lanza</th><th>Debía ingresar</th><th>Ingresó</th><th>Puntualidad</th><th>Entrega límite</th><th>Estado</th></tr></thead>
       <tbody>${filas.map(filaHTML).join('')}</tbody></table></div></div>
     <div style="font-size:11px;color:var(--muted)">“Ingresó” es la fecha de ingreso a fábrica que registras en el dashboard. “Debía ingresar” y “Entrega límite” salen de la franja verde del cronograma. Las ingresadas antes de tiempo solo se marcan como anticipadas.</div>`;
+  // Con los meses ya entregados a la izquierda, la primera vez se deja a la vista el mes elegido
+  if(_cronoPrimeraVez) setTimeout(()=>{ try{ const c=document.getElementById('crono-meses'); const b=c && [...c.querySelectorAll('button')].find(x=>(x.getAttribute('onclick')||'').includes("'"+_cronoMes+"'"));
+    if(b && c){ const cr=c.getBoundingClientRect(), r=b.getBoundingClientRect(); c.scrollLeft += (r.left-cr.left) - 8; } }catch(e){} }, 0);
 }
 
 // ════════════════════════════════════════════
@@ -9509,7 +9549,7 @@ const _PQ_RESPUESTAS = [
   // Entregables de diseño
   [q=>/entregable/.test(q) && /(disen|disenador|disenadora)/.test(q),
    ()=>({ titulo:'🎨 Entregables de diseño',
-     html:'Por <b>cada una de las 3 clases</b> (12 en total):<ul class="pq-ul"><li>Estructura de contenido (HTML)</li><li>Interacción (Genially)</li><li>Infografía</li><li>Imágenes</li></ul>Además, para cerrar: el <b>banner</b> (se marca solo con el timer "Creación de banner") y los 5 puntos de <b>Cierre Diseño</b>.<div class="pq-mut">Se marcan solos al completar el timer de cada tarea.</div>' })],
+     html:'Por <b>cada una de las 3 clases</b> (12 en total):<ul class="pq-ul"><li>Estructura de contenido (HTML)</li><li>Interacción (Genially)</li><li>Infografía</li><li>Imágenes</li></ul>Además, para cerrar: el <b>banner</b> (se marca solo con el timer "Creación de banner") y los 5 puntos de <b>Cierre Diseño</b>.<div class="pq-mut">Se marcan solos al completar el timer de cada tarea. La infografía lleva un solo timer, sin clase, que marca las 3 clases.</div>' })],
   // Entregables de video
   [q=>/entregable/.test(q) && /(video|editor|edicion)/.test(q),
    ()=>({ titulo:'🎬 Entregables de video',
