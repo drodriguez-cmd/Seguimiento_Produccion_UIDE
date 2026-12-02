@@ -990,7 +990,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026120101;
+const DASHBOARD_VERSION = 2026120201;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -8028,7 +8028,11 @@ function _cEmparejar(f, asignaturas){
     if(x) return { m:x, score:1, pista:null };
   }
   let mejor=null, mejorScore=0, segundo=null;
+  // 2-dic-2026: una materia que se repite en el cronograma (p. ej. una de 2026 que UIDE pide rehacer en 2027) no se
+  // empareja con su versión vieja: se ignoran las completadas más de 60 días antes de la fecha en que debía entrar.
+  const _limViejo = f.e0 ? _cYMD(new Date(Date.parse(f.e0+'T12:00:00')-60*864e5).toISOString()) : '';
   asignaturas.forEach(a=>{
+    if(_limViejo && a.status==='Completada' && a.fechaCompletado && _cYMD(a.fechaCompletado) && _cYMD(a.fechaCompletado) < _limViejo) return;
     const sc=_cSim(f.materia, a.nombre);
     // Desempate: parecido entre programas (suave, nunca bloquea)
     const sc2 = sc + (sc>=0.85 ? _cJac(f.prog||'', a.prog||'')*0.01 : 0);
@@ -8067,7 +8071,7 @@ const _cCerrada = r => r.estado==='entregada' || r.estado==='entregada_excel';
 
 
 // ── Lectura de la pestaña "Cronograma" y dibujo de la página ──
-let _cronoFilas = null, _cronoMes = '', _cronoCargando = false, _cronoError = '';
+let _cronoFilas = null, _cronoMes = '', _cronoCargando = false, _cronoError = '', _cronoEspera = [];
 const _cEsc = s => String(s==null?'':s).replace(/[&<>"]/g, ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
 const _cFmt = ymd => { if(!ymd) return '—'; const p=ymd.split('-'); return p[2]+'/'+p[1]+'/'+p[0]; };
 function _cMesLabel(ym){
@@ -8088,19 +8092,27 @@ async function cargarCronograma(forzar){
       _cronoFilas = null;
     } else {
       const filas = (r && r.filas) || [];
-      if(filas.length < 2){ _cronoFilas = []; }
+      if(filas.length < 2){ _cronoFilas = []; _cronoEspera = []; }
       else {
         const h = filas[0].map(x=>_cNorm(x));
         const ix = n => h.indexOf(_cNorm(n));
         const iID=ix('ID'), iPr=ix('Programa'), iMa=ix('Materia'), iLa=ix('Lanzamiento'),
               iE0=ix('Debia ingresar'), iE1=ix('Entrega limite'), iAu=ix('Autor / IA'),
               iEs=ix('Estado Excel'), iIA=ix('ID Asignatura');
+        // "En espera" (2-dic-2026, Derly): materias ya entregadas en 2026 que reaparecieron en el cronograma de UIDE.
+        // Columna J; si aún no tiene encabezado, se lee la J igual.
+        let iEsp=ix('En espera'); if(iEsp<0 && !String(filas[0][9]||'').trim()) iEsp=9;
         const g = (r,i) => i>=0 ? r[i] : '';
-        _cronoFilas = filas.slice(1).filter(r=>g(r,iMa)).map(r=>({
+        const todas = filas.slice(1).filter(r=>g(r,iMa)).map(r=>({
           id:String(g(r,iID)||''), prog:String(g(r,iPr)||''), materia:String(g(r,iMa)||'').trim(),
           lanz:_cYMD(g(r,iLa)), e0:_cYMD(g(r,iE0)), e1:_cYMD(g(r,iE1)),
-          autor:String(g(r,iAu)||''), estado:String(g(r,iEs)||'').trim(), idAsig:String(g(r,iIA)||'').trim()
+          autor:String(g(r,iAu)||''), estado:String(g(r,iEs)||'').trim(), idAsig:String(g(r,iIA)||'').trim(),
+          espera:String(g(r,iEsp)||'').trim()
         })).filter(f=>f.lanz);
+        // Las que están en espera NO entran en ningún cálculo (cifras, alertas, por recibir, pronóstico, Operación,
+        // Pregúntame): todo eso lee _cronoFilas. Solo se muestran, en gris, en su mes del Cronograma.
+        _cronoFilas = todas.filter(f=>!f.espera);
+        _cronoEspera = todas.filter(f=>f.espera);
       }
     }
   }catch(e){ _cronoError = 'Error leyendo el cronograma: '+e; _cronoFilas = null; }
@@ -8197,10 +8209,13 @@ function renderCronograma(){
   // Meses visibles: desde CRONO_DESDE y solo mientras tengan algo pendiente
   const porMes = {};
   items.forEach(r=>{ (porMes[r.mes] = porMes[r.mes] || []).push(r); });
+  // En espera (2-dic-2026): se ven en su mes, en gris, pero no cuentan en nada
+  const esperaMes = {};
+  (_cronoEspera||[]).filter(f=>f.lanz.slice(0,7) >= CRONO_DESDE).forEach(f=>{ const m=f.lanz.slice(0,7); (esperaMes[m]=esperaMes[m]||[]).push(f); porMes[m]=porMes[m]||[]; });
   // 1-dic-2026 (Juan Diego): también los meses ya entregados (desde CRONO_DESDE), para poder mirar hacia atrás.
   // Por defecto se abre el primer mes con algo pendiente (o el actual si tiene pendientes).
   const meses = Object.keys(porMes).sort();
-  const conPend = meses.filter(m=>!porMes[m].every(_cCerrada));
+  const conPend = meses.filter(m=>porMes[m].length && !porMes[m].every(_cCerrada));
   if(!meses.length){
     el.innerHTML = card('<div style="text-align:center;font-weight:600">🎉 Todo el cronograma desde '+_cMesLabel(CRONO_DESDE)+' está entregado</div>'); return;
   }
@@ -8215,7 +8230,8 @@ function renderCronograma(){
     const pend = porMes[m].filter(r=>!_cCerrada(r)).length;
     const alerta = porMes[m].some(r=>r.alerta==='sin_ingresar');
     const sel = m===_cronoMes;
-    const det = pend ? `· ${pend} pend.` : '· ✓ entregado';
+    const nEsp = (esperaMes[m]||[]).length;
+    const det = [pend ? `· ${pend} pend.` : porMes[m].length ? '· ✓ entregado' : '', nEsp ? `· ⏸ ${nEsp} en espera` : ''].filter(Boolean).join(' ');
     return `<button onclick="cronoSetMes('${m}')" style="padding:8px 14px;border-radius:99px;border:1px solid ${sel?'var(--accent,#e8336d)':'var(--border)'};background:${sel?'rgba(232,51,109,.10)':'var(--bg2,#fff)'};color:${sel?'#be185d':pend?'inherit':'var(--muted)'};font-size:12px;font-weight:600;cursor:pointer">${_cMesLabel(m)} <span style="opacity:.7${pend?'':';color:#15803d'}">${det}</span>${alerta?' 🔴':''}</button>`;
   }).join('');
 
@@ -8245,6 +8261,14 @@ function renderCronograma(){
     ['🔴 No ingresadas', cuenta(r=>r.estado==='no_ingresada'), '#b91c1c']
   ].map(t=>`<div class="card" style="flex:1;min-width:130px"><div style="padding:14px 16px"><div style="font-size:11px;color:var(--muted);font-weight:600">${t[0]}</div><div style="font-size:26px;font-weight:800;color:${t[2]};margin-top:2px">${t[1]}</div></div></div>`).join('');
   const nAtras = cuenta(r=>r.alerta==='sin_ingresar');
+  const espMes = (esperaMes[_cronoMes]||[]).slice().sort((a,b)=>a.lanz.localeCompare(b.lanz) || a.materia.localeCompare(b.materia));
+  const _espTxt = f => /entregada en 2026/i.test(f.espera) ? f.espera : 'Ya entregada en 2026, pendiente de decisión de UIDE'+(f.espera && !/^(s[ií]|x|1)$/i.test(f.espera) ? ' · '+f.espera : '');
+  const filaEsperaHTML = f => `<tr style="opacity:.6">
+      <td style="font-weight:600">${_cEsc(f.materia)}</td>
+      <td style="font-size:12px;color:var(--muted)">${_cEsc(f.prog)}</td>
+      <td>${_cFmt(f.lanz)}</td><td>${_cFmt(f.e0)}</td>
+      <td><span style="color:var(--muted)">—</span></td><td><span style="color:var(--muted)">—</span></td><td>${_cFmt(f.e1)}</td>
+      <td><span style="display:inline-block;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:600;background:rgba(107,114,128,.14);color:#4b5563;white-space:nowrap">⏸ En espera</span><div style="font-size:11px;color:var(--muted);margin-top:3px;max-width:240px">${_cEsc(_espTxt(f))}</div></td></tr>`;
 
   const rank = r => r.alerta==='sin_ingresar'?0 : r.alerta==='entrega_vencida'?1 : r.estado==='no_ingresada'?2 : (r.estado==='cola'||r.estado==='revision')?3 : r.estado==='pausada'?4 : r.estado==='produccion'?5 : r.estado==='entregada'?6 : 7;
   const filas = [...mes].sort((a,b)=> rank(a)-rank(b) || (b.diasAtraso||0)-(a.diasAtraso||0) || a.f.lanz.localeCompare(b.f.lanz) || a.f.materia.localeCompare(b.f.materia));
@@ -8278,11 +8302,11 @@ function renderCronograma(){
     </div>
     <div style="display:flex;justify-content:flex-end;margin-bottom:18px"><button class="btn btn-sm" onclick="cargarCronograma(true)">↻ Recargar cronograma</button></div>
     ${alertaHTML}
-    <div style="font-size:15px;font-weight:700;margin:0 0 10px">${_cMesLabel(_cronoMes)} <span style="font-weight:400;color:var(--muted);font-size:12px">· asignaturas que los estudiantes deben tener este mes${nAtras?` · <b style="color:#b91c1c">${nAtras} sin ingresar y atrasada${nAtras!==1?'s':''}</b>`:''}</span></div>
+    <div style="font-size:15px;font-weight:700;margin:0 0 10px">${_cMesLabel(_cronoMes)} <span style="font-weight:400;color:var(--muted);font-size:12px">· asignaturas que los estudiantes deben tener este mes${nAtras?` · <b style="color:#b91c1c">${nAtras} sin ingresar y atrasada${nAtras!==1?'s':''}</b>`:''}${espMes.length?` · <span style="color:#4b5563">⏸ ${espMes.length} en espera (no cuentan)</span>`:''}</span></div>
     <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px">${tiles}</div>
     <div class="card" style="margin-bottom:20px"><div style="overflow-x:auto"><table>
       <thead><tr><th>Asignatura</th><th>Programa</th><th>Se lanza</th><th>Debía ingresar</th><th>Ingresó</th><th>Puntualidad</th><th>Entrega límite</th><th>Estado</th></tr></thead>
-      <tbody>${filas.map(filaHTML).join('')}</tbody></table></div></div>
+      <tbody>${filas.map(filaHTML).join('')}${espMes.map(filaEsperaHTML).join('')}</tbody></table></div></div>
     <div style="font-size:11px;color:var(--muted)">“Ingresó” es la fecha de ingreso a fábrica que registras en el dashboard. “Debía ingresar” y “Entrega límite” salen de la franja verde del cronograma. Las ingresadas antes de tiempo solo se marcan como anticipadas.</div>`;
   // Con los meses ya entregados a la izquierda, la primera vez se deja a la vista el mes elegido
   if(_cronoPrimeraVez) setTimeout(()=>{ try{ const c=document.getElementById('crono-meses'); const b=c && [...c.querySelectorAll('button')].find(x=>(x.getAttribute('onclick')||'').includes("'"+_cronoMes+"'"));
