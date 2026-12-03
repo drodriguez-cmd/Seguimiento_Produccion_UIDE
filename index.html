@@ -990,7 +990,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026120201;
+const DASHBOARD_VERSION = 2026120301;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -1336,11 +1336,14 @@ function _lanzTrasDibujar(){
   c.style.scrollBehavior=prev;
   // 1-dic-2026: con los meses anteriores a la izquierda, el mes elegido debe quedar a la vista. Solo se centra cuando el
   // carrusel ya se ve (si se dibujó con la página oculta, se hace en el siguiente dibujo) o cuando cambia el mes elegido.
-  const on=c.querySelector('.lanz-mes[data-on="1"]');
+  // 3-dic-2026 (Juan Diego): la primera vez, el mes en curso queda en la mitad de la fila
+  const _mesHoy=_ymdLocal(new Date()).slice(0,7);
+  const _primera = _lanzCentradoEn===null;
+  const on = (_primera && c.querySelector('.lanz-mes[data-mes="'+_mesHoy+'"]')) || c.querySelector('.lanz-mes[data-on="1"]');
   if(on && c.clientWidth>0 && (_lanzCentrar || _lanzCentradoEn!==_lanzSelPintado)){
     _lanzCentrar=false; _lanzCentradoEn=_lanzSelPintado;
     { const cr=c.getBoundingClientRect(), r=on.getBoundingClientRect();
-      if(r.left < cr.left || r.right > cr.right){ c.style.scrollBehavior='auto'; c.scrollLeft = c.scrollLeft + (r.left-cr.left) - (cr.width-r.width)/2; c.style.scrollBehavior=prev; _lanzScroll=c.scrollLeft; } }
+      if(_primera || r.left < cr.left || r.right > cr.right){ c.style.scrollBehavior='auto'; c.scrollLeft = c.scrollLeft + (r.left-cr.left) - (cr.width-r.width)/2; c.style.scrollBehavior=prev; _lanzScroll=c.scrollLeft; } }
   }
   _lanzFlechas(); setTimeout(_lanzFlechas, 400);
 }
@@ -1371,7 +1374,8 @@ function lanzamientosHTML(todas){
   }
   // El mes en curso sale siempre (aunque ya esté todo entregado: también es bueno verlo)
   // 1-dic-2026 (Juan Diego): también los meses anteriores ya entregados (desde CRONO_DESDE), para poder mirar hacia atrás
-  const mesesAbiertos=Object.keys(meses).filter(m=>m!=='sin' && (meses[m].faltan>0 || m===hoy.slice(0,7) || (m>=CRONO_DESDE && m<hoy.slice(0,7)))).sort();
+  // 3-dic-2026: todos los meses anteriores que tienen materias con fecha de lanzamiento (hoy, desde septiembre de 2026)
+  const mesesAbiertos=Object.keys(meses).filter(m=>m!=='sin' && (meses[m].faltan>0 || m<=hoy.slice(0,7))).sort();
   if(meses.sin && meses.sin.faltan>0) mesesAbiertos.push('sin');
   if(!mesesAbiertos.length) return `<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px">No hay materias por entregar ✅</div>`;
   const nombreMes=m=>{ if(m==='sin') return 'Sin fecha'; const [y,mm]=m.split('-'); return _MESES[Number(mm)-1]+(y!==hoy.slice(0,4)?' '+y:''); };
@@ -1398,7 +1402,7 @@ function lanzamientosHTML(todas){
     const on = m===sel;
     const base = `flex:0 0 calc((100% - 32px)/5);min-width:150px;box-sizing:border-box;scroll-snap-align:start;border-radius:10px;padding:10px 12px;cursor:pointer;transition:box-shadow .15s,transform .15s;`;
     const marca = on ? 'box-shadow:0 0 0 1.5px #6b7280;' : '';
-    const attrs = `class="lanz-mes" data-on="${on?1:0}" role="button" tabindex="0" title="Ver las materias que lanzan en ${nombreMes(m)}" onclick="_lanzElegirMes('${m}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();_lanzElegirMes('${m}')}"`;
+    const attrs = `class="lanz-mes" data-mes="${m}" data-on="${on?1:0}" role="button" tabindex="0" title="Ver las materias que lanzan en ${nombreMes(m)}" onclick="_lanzElegirMes('${m}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();_lanzElegirMes('${m}')}"`;
     const pie = '';
     if(!x.faltan) return `<div ${attrs} style="${base}border:1px solid var(--border);${marca}">
       <div style="font-size:11px;color:var(--muted);text-transform:capitalize;font-weight:600">${nombreMes(m)}</div>
@@ -6502,8 +6506,11 @@ function _asigFrenteHTML(a, esVideo, inf){
 // Pestañas por persona (11-nov-2026, Juan Diego): un clic en vez de abrir la lista. Al entrar por primera vez se
 // abre sola la pestaña de quien usa el navegador (nombre elegido en Timers en vivo o en "Soy:").
 let _asigAutoPersona = false;
+// 3-dic-2026 (Juan Diego): también quienes trabajaron antes en la Fábrica, para encontrar sus materias (grupo "Antes")
+const PERSONAS_ANTES = [{v:'Julieth', n:'Julieth Pantoja'}, {v:'Cristina Alisente', n:'Cristina Alisente'}, {v:'Juan Diego Cruz', n:'Juan Diego Cruz'}];
 function _asigPersonasTabs(){
-  return [...UNIDADES_DISENO.map(id=>({v:id, n:CELULA_CFG[id]?.label||id, f:'🎨'})), ..._apoyoDisenoConMateria().map(id=>({v:id, n:CELULA_CFG[id]?.label||id, f:'🎨'})), ...VIDEO_PERSONAS.map(n=>({v:n, n, f:'🎬'}))];
+  return [...UNIDADES_DISENO.map(id=>({v:id, n:CELULA_CFG[id]?.label||id, f:'🎨'})), ..._apoyoDisenoConMateria().map(id=>({v:id, n:CELULA_CFG[id]?.label||id, f:'🎨'})), ...VIDEO_PERSONAS.map(n=>({v:n, n, f:'🎬'})),
+    ...PERSONAS_ANTES.map(p=>({v:p.v, n:p.n, f:'antes'}))];
 }
 function _asigEsDe(a, v){
   const esVideo = VIDEO_PERSONAS.includes(v) || VIDEO_EXEDITORES.includes(v);
@@ -6536,7 +6543,7 @@ function renderAsignaturas(filtro){
     _asigAutoPersona = true;
     if(_asigCelula==='all' && !_asigQuery){
       let yo=''; try{ yo = localStorage.getItem('timerPersona') || localStorage.getItem('revisorNombre') || ''; }catch(e){}
-      const p = yo && _asigPersonasTabs().find(x=>_mismaPersonaAus(x.n, yo));
+      const p = yo && _asigPersonasTabs().find(x=>x.f!=='antes' && _mismaPersonaAus(x.n, yo));
       if(p) _asigCelula = p.v;
     }
   }
@@ -6564,7 +6571,8 @@ function renderAsignaturas(filtro){
     const tabs=_asigPersonasTabs();
     chipsEl.innerHTML = ch('all','Todas', _antesPersona.length) +
       lbl('🎨 Diseño') + tabs.filter(p=>p.f==='🎨').map(p=>ch(p.v, corto(p.n), _antesPersona.filter(a=>_asigEsDe(a,p.v)).length)).join('') +
-      lbl('🎬 Video') + tabs.filter(p=>p.f==='🎬').map(p=>ch(p.v, corto(p.n), _antesPersona.filter(a=>_asigEsDe(a,p.v)).length)).join('');
+      lbl('🎬 Video') + tabs.filter(p=>p.f==='🎬').map(p=>ch(p.v, corto(p.n), _antesPersona.filter(a=>_asigEsDe(a,p.v)).length)).join('') +
+      lbl('Antes') + tabs.filter(p=>p.f==='antes').map(p=>ch(p.v, corto(p.n), _antesPersona.filter(a=>_asigEsDe(a,p.v)).length)).join('');
     chipsEl.style.alignItems='center';
   }
   const selP=document.getElementById('asig-celula-filter'); if(selP){ selP.value = _asigPersonasTabs().some(p=>p.v===_asigCelula) ? 'all' : _asigCelula; }
@@ -8071,7 +8079,7 @@ const _cCerrada = r => r.estado==='entregada' || r.estado==='entregada_excel';
 
 
 // ── Lectura de la pestaña "Cronograma" y dibujo de la página ──
-let _cronoFilas = null, _cronoMes = '', _cronoCargando = false, _cronoError = '', _cronoEspera = [];
+let _cronoFilas = null, _cronoMes = '', _cronoCargando = false, _cronoError = '', _cronoEspera = [], _cronoCentradoEn = null;
 const _cEsc = s => String(s==null?'':s).replace(/[&<>"]/g, ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
 const _cFmt = ymd => { if(!ymd) return '—'; const p=ymd.split('-'); return p[2]+'/'+p[1]+'/'+p[0]; };
 function _cMesLabel(ym){
@@ -8289,6 +8297,7 @@ function renderCronograma(){
   };
 
   // Flechas ‹ › (13-nov-2026, Juan Diego): mes anterior / siguiente (desde el 1-dic-2026 también los ya entregados)
+  const _cScrollAntes = (document.getElementById('crono-meses')||{}).scrollLeft || 0;   // se conserva al volver a dibujar
   const _ci = meses.indexOf(_cronoMes), _cPrev = _ci>0 ? meses[_ci-1] : null, _cNext = _ci<meses.length-1 ? meses[_ci+1] : null;
   const _cFl = (m, txt, lbl) => `<button class="crono-flecha" ${m?`onclick="cronoSetMes('${m}')" title="${lbl}: ${_cMesLabel(m)}"`:'disabled'} aria-label="${lbl}">${txt}</button>`;
   el.innerHTML = `
@@ -8309,8 +8318,11 @@ function renderCronograma(){
       <tbody>${filas.map(filaHTML).join('')}${espMes.map(filaEsperaHTML).join('')}</tbody></table></div></div>
     <div style="font-size:11px;color:var(--muted)">“Ingresó” es la fecha de ingreso a fábrica que registras en el dashboard. “Debía ingresar” y “Entrega límite” salen de la franja verde del cronograma. Las ingresadas antes de tiempo solo se marcan como anticipadas.</div>`;
   // Con los meses ya entregados a la izquierda, la primera vez se deja a la vista el mes elegido
-  if(_cronoPrimeraVez) setTimeout(()=>{ try{ const c=document.getElementById('crono-meses'); const b=c && [...c.querySelectorAll('button')].find(x=>(x.getAttribute('onclick')||'').includes("'"+_cronoMes+"'"));
-    if(b && c){ const cr=c.getBoundingClientRect(), r=b.getBoundingClientRect(); c.scrollLeft += (r.left-cr.left) - 8; } }catch(e){} }, 0);
+  { const c=document.getElementById('crono-meses'); if(c && _cScrollAntes){ c.style.scrollBehavior='auto'; c.scrollLeft=_cScrollAntes; c.style.scrollBehavior=''; } }
+  // 3-dic-2026: el mes elegido queda en la mitad de la fila. Se hace cuando la fila ya se ve (si el Cronograma se dibujó con la
+  // pestaña oculta, se hace en el siguiente dibujo) y cada vez que cambia el mes elegido.
+  if(_cronoCentradoEn!==_cronoMes) setTimeout(()=>{ try{ const c=document.getElementById('crono-meses'); const b=c && [...c.querySelectorAll('button')].find(x=>(x.getAttribute('onclick')||'').includes("'"+_cronoMes+"'"));
+    if(b && c && c.clientWidth>0){ const cr=c.getBoundingClientRect(), r=b.getBoundingClientRect(); c.style.scrollBehavior='auto'; c.scrollLeft += (r.left-cr.left) - (cr.width-r.width)/2; c.style.scrollBehavior=''; _cronoCentradoEn=_cronoMes; } }catch(e){} }, 0);   // 3-dic-2026: el mes elegido, en la mitad
 }
 
 // ════════════════════════════════════════════
