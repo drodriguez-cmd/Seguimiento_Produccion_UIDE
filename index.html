@@ -990,7 +990,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026120301;
+const DASHBOARD_VERSION = 2026120302;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -1632,7 +1632,7 @@ function renderCelulasDir(){
   const timersVideoDe = (persona, a) => {
     const locales = Object.values(STATE.timers||{}), ids = Object.keys(STATE.timers||{});
     return [...locales, ...(STATE.timersSheets||[]).filter(t=>!ids.includes(t.id))]
-      .filter(t=>esTimerVideo(t) && mismaPersona(t.persona,persona) && (t.asigId===a.id || t.asigNombre===a.nombre));
+      .filter(t=>esTimerVideo(t) && mismaPersona(t.persona,persona) && (_esDeAsig(t,a)));
   };
   const timerCorre = t => t.running!==false && t.estado!=='Pausado';
   const timerVideoVivo = (persona, a) => timersVideoDe(persona,a).some(timerCorre);
@@ -2661,6 +2661,11 @@ function reconstruirEntregablesDesdeSesiones(){
 }
 
 // Qué entregable marca una tarea (combina tarea + clase si aplica, ej: "HTML" + "C1" → "HTML C1")
+// 3-dic-2026: una sesión o timer es de la materia por su ID; por el nombre solo si no tiene ID de OTRA materia que exista.
+// Así dos materias con el mismo nombre (p. ej. "Sistemas y políticas de salud" y su copia de apoyo) no se suman las sesiones.
+let _idsAsigMem = { arr:null, n:-1, set:new Set() };
+function _idsAsig(){ const A=STATE.asignaturas||[]; if(_idsAsigMem.arr!==A || _idsAsigMem.n!==A.length) _idsAsigMem={ arr:A, n:A.length, set:new Set(A.map(x=>x.id)) }; return _idsAsigMem.set; }
+function _esDeAsig(x, a){ if(!x || !a) return false; if(x.asigId===a.id) return true; return x.asigNombre===a.nombre && !(x.asigId && _idsAsig().has(x.asigId)); }
 function _mapaEntregable(tarea, unidad, ms){
   const tareaKey = (unidad && TAREAS_CON_CLASE.includes(tarea)) ? tarea+' '+unidad : tarea;
   // Intentar primero la key combinada, luego la tarea directa (para sesiones históricas con nombre completo)
@@ -2822,17 +2827,17 @@ function parseFechaCol(str, persona){
 function obtenerDiasProdAsig(a){
   if(!a) return 0;
   let totalMins = STATE.sesiones
-    .filter(s => s.asigId === a.id || s.asigNombre === a.nombre)
+    .filter(s => _esDeAsig(s,a))
     .reduce((acc, s) => acc + s.mins, 0);
   Object.values(STATE.timers).forEach(t => {
-    if(t.asigId === a.id || t.asigNombre === a.nombre){
+    if(_esDeAsig(t,a)){
       const elapsed = t.running ? (Date.now() - t.inicio) : t.elapsed;
       totalMins += elapsed / 60000;
     }
   });
   const localIds = Object.keys(STATE.timers);
   (STATE.timersSheets || []).forEach(t => {
-    if(!localIds.includes(t.id) && (t.asigId === a.id || t.asigNombre === a.nombre)){
+    if(!localIds.includes(t.id) && (_esDeAsig(t,a))){
       const elapsed = t.inicio ? (Date.now() - t.inicio) : 0;
       totalMins += elapsed / 60000;
     }
@@ -3123,14 +3128,14 @@ function diasAsig(a){
   const intervalos = [];
   // 1) Sesiones cerradas con inicio/fin válidos (timestamps numéricos en ms)
   STATE.sesiones.forEach(s=>{
-    if(s.asigId===a.id || s.asigNombre===a.nombre){
+    if(_esDeAsig(s,a)){
       const ini=Number(s.inicio), fin=Number(s.fin);
       if(ini>0 && fin>ini) intervalos.push([ini,fin]);
     }
   });
   // 2) Timers corriendo ahora en este equipo (trabajo en curso)
   Object.values(STATE.timers||{}).forEach(t=>{
-    if((t.asigId===a.id || t.asigNombre===a.nombre) && t.running){
+    if((_esDeAsig(t,a)) && t.running){
       const ini=Number(t.inicio);
       if(ini>0) intervalos.push([ini, Date.now()]);
     }
@@ -3138,7 +3143,7 @@ function diasAsig(a){
   // 3) Timers corriendo en otros equipos (que no estén ya locales)
   const localIds=Object.keys(STATE.timers||{});
   (STATE.timersSheets||[]).forEach(t=>{
-    if(!localIds.includes(t.id) && (t.asigId===a.id || t.asigNombre===a.nombre)){
+    if(!localIds.includes(t.id) && (_esDeAsig(t,a))){
       const ini=Number(t.inicio);
       if(ini>0) intervalos.push([ini, Date.now()]);
     }
@@ -3193,17 +3198,17 @@ function infoFrente(a, esVideo, soloPersona){
     }
   };
   STATE.sesiones.forEach(s=>{
-    if(s.asigId===a.id || s.asigNombre===a.nombre) considerar(Number(s.inicio), Number(s.fin), s.persona, s.rol);
+    if(_esDeAsig(s,a)) considerar(Number(s.inicio), Number(s.fin), s.persona, s.rol);
   });
   // Una asignatura Completada ya terminó: un timer que haya quedado abierto en ella es un resto (bug visual) y no
   // cuenta, ni para sus días ni para decir que la persona sigue trabajando en ella (3-nov-2026, Juan Diego).
   if(a.status!=='Completada'){
     Object.values(STATE.timers||{}).forEach(t=>{
-      if((t.asigId===a.id || t.asigNombre===a.nombre) && t.running) considerar(Number(t.inicio), Date.now(), t.persona, t.rol);
+      if((_esDeAsig(t,a)) && t.running) considerar(Number(t.inicio), Date.now(), t.persona, t.rol);
     });
     const localIds=Object.keys(STATE.timers||{});
     (STATE.timersSheets||[]).forEach(t=>{
-      if(!localIds.includes(t.id) && (t.asigId===a.id || t.asigNombre===a.nombre)) considerar(Number(t.inicio), Date.now(), t.persona, t.rol);
+      if(!localIds.includes(t.id) && (_esDeAsig(t,a))) considerar(Number(t.inicio), Date.now(), t.persona, t.rol);
     });
   }
   if(!intervalos.length || primerInicio===null) return { iniciado:false };
@@ -3258,7 +3263,7 @@ function _esDelFrenteT(persona, rol, esVideo){
 }
 // ¿Hay un timer abierto (corriendo o en pausa) de ese frente en esta asignatura?
 function _timerAbiertoFrente(a, esVideo){
-  const es = t => (t.asigId===a.id || t.asigNombre===a.nombre) && _esDelFrenteT(t.persona, t.rol, esVideo);
+  const es = t => (_esDeAsig(t,a)) && _esDelFrenteT(t.persona, t.rol, esVideo);
   // Un timer sigue en STATE.timers mientras no se complete (corriendo o en pausa)
   if(Object.values(STATE.timers||{}).some(t=>t && es(t))) return true;
   const localIds = Object.keys(STATE.timers||{});
@@ -6453,9 +6458,9 @@ function renderDashboard(){
 let _asigStatus='all', _asigQuery='', _asigCelula='all';
 // ¿La asignatura ya arrancó? (tiene al menos una sesión o timer, de diseño o video)
 function arrancoAsig(a){
-  return STATE.sesiones.some(s=>s.asigId===a.id||s.asigNombre===a.nombre)
-    || Object.values(STATE.timers||{}).some(t=>t.asigId===a.id||t.asigNombre===a.nombre)
-    || (STATE.timersSheets||[]).some(t=>t.asigId===a.id||t.asigNombre===a.nombre);
+  return STATE.sesiones.some(s=>_esDeAsig(s,a))
+    || Object.values(STATE.timers||{}).some(t=>_esDeAsig(t,a))
+    || (STATE.timersSheets||[]).some(t=>_esDeAsig(t,a));
 }
 // Categoría VISIBLE (no cambia el status guardado, solo cómo se muestra/filtra):
 //  Completada · Pausada · En producción (ya arrancó) · Por iniciar (tiene persona, sin arrancar) · En cola (sin persona)
@@ -8040,7 +8045,10 @@ function _cEmparejar(f, asignaturas){
   // empareja con su versión vieja: se ignoran las completadas más de 60 días antes de la fecha en que debía entrar.
   const _limViejo = f.e0 ? _cYMD(new Date(Date.parse(f.e0+'T12:00:00')-60*864e5).toISOString()) : '';
   asignaturas.forEach(a=>{
-    if(_limViejo && a.status==='Completada' && a.fechaCompletado && _cYMD(a.fechaCompletado) && _cYMD(a.fechaCompletado) < _limViejo) return;
+    if(_limViejo && a.status==='Completada' && a.fechaCompletado && _cYMD(a.fechaCompletado) && _cYMD(a.fechaCompletado) < _limViejo && String(a.fechaLimite||'').slice(0,10)!==f.lanz) return;   // (si tiene ESTA fecha de lanzamiento, es la misma: se hizo antes)
+    // 3-dic-2026: no se empareja con una materia de una maestría totalmente distinta (caso «Seguridad de la información»: la de
+    // Protección de Datos, enero, quedaba también como la de Gestión de Riesgos, abril)
+    if(f.prog && a.prog && _cJac(f.prog, a.prog)===0) return;
     const sc=_cSim(f.materia, a.nombre);
     // Desempate: parecido entre programas (suave, nunca bloquea)
     const sc2 = sc + (sc>=0.85 ? _cJac(f.prog||'', a.prog||'')*0.01 : 0);
