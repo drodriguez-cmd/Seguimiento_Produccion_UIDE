@@ -1020,7 +1020,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026120404;
+const DASHBOARD_VERSION = 2026120405;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -2885,6 +2885,11 @@ const FESTIVOS_CANARIAS = {
   2026:['2026-01-01','2026-01-06','2026-04-02','2026-04-03','2026-05-01','2026-05-30','2026-08-15','2026-09-08','2026-10-12','2026-11-02','2026-12-08','2026-12-25'],
   2027:['2027-01-01','2027-01-06','2027-03-25','2027-03-26','2027-05-01','2027-05-30','2027-08-16','2027-09-08','2027-10-12','2027-11-01','2027-12-06','2027-12-08','2027-12-25']
 };
+// Días libres de TODO el equipo que no son festivo oficial (decisión de EIG). Cuentan igual que un festivo en el calendario
+// de cada persona (los dos: Colombia y Canarias): no son hábiles en Tiempos, plazos y fechas esperadas de término.
+// NO cambian el tope de fábrica ni la prioridad (eso sigue el calendario oficial de Colombia), así el reparto no se mueve.
+// No pausan a nadie. 4-dic-2026 (Juan Diego): lunes 7-dic-2026 libre (el 8 ya es festivo en Colombia y en Canarias).
+const DIAS_LIBRES_EQUIPO = ['2026-12-07'];
 const PERSONAS_CALENDARIO_ESPANA = ['sofia','cristina'];   // primer nombre, sin tildes
 function calendarioDe(persona){
   const n=String(persona||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().split(/\s+/)[0];
@@ -2896,6 +2901,7 @@ function festivosDe(year, cal){
   let f;
   if(cal==='ES') f=new Set(FESTIVOS_CANARIAS[year] || ['01-01','01-06','05-01','05-30','08-15','10-12','11-01','12-06','12-08','12-25'].map(x=>year+'-'+x));
   else f=festivosColombia(year);
+  DIAS_LIBRES_EQUIPO.forEach(x=>{ if(x.startsWith(year+'-')) f.add(x); });
   return (_festMem[k]=f);
 }
 // ── Ausencias personales (8-nov-2026, Juan Diego): vacaciones, día libre por cumpleaños, permisos… ──
