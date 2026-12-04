@@ -260,6 +260,12 @@ textarea{resize:vertical;min-height:70px}
 .ac-l{color:var(--muted);font-size:12px}
 .ac-carpeta{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:#2563eb;text-decoration:none;background:rgba(37,99,235,.07);border:1px solid rgba(37,99,235,.18);padding:3px 10px;border-radius:99px}
 .ac-carpeta:hover{background:rgba(37,99,235,.12)}
+/* 📋 Copiar nombre: solo se ve con la tarjeta desplegada (4-dic-2026) */
+.ac-cp{display:none;vertical-align:middle;margin-left:8px;font:inherit;font-size:10.5px;font-weight:600;color:var(--muted);background:var(--bg3);border:1px solid var(--border);padding:1px 8px;border-radius:99px;cursor:pointer;white-space:nowrap}
+.asig-card:has(.asig-body.open) .ac-cp{display:inline-block}
+.asig-card:has(.asig-body.open) .asig-prog{white-space:normal;overflow:visible}   /* que un programa largo no esconda el botón */
+.ac-cp:hover{color:#be123c;border-color:#f5a9c1;background:#fde7ef}
+.ac-cp.ok{color:#15803d;border-color:#86efac;background:#f0fdf4}
 .ac-estado{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:11.5px;font-weight:600;color:var(--text);background:var(--bg3);padding:4px 11px;border-radius:99px}
 @media (max-width:1000px){ .ac-grid{grid-template-columns:minmax(0,1fr);gap:6px} .ac-quien,.ac-fechas{line-height:1.5} }
 .q-l{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;margin-right:4px}
@@ -1014,7 +1020,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026120403;
+const DASHBOARD_VERSION = 2026120404;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -6214,6 +6220,24 @@ function guardarManual(){
 
 // ══ RENDER FUNCIONES ══
 
+// 📋 Copiar nombre (4-dic-2026, Juan Diego): con la tarjeta de Asignaturas desplegada, un botón al lado del nombre de la
+// materia y otro al lado del de la maestría. Cada uno copia solo su nombre exacto, tal como están en el dashboard, para pegarlos en las skills sin escribirlos a mano.
+function _textoNombresAsig(a, cual){
+  const p=String(a.prog||'').trim(), n=String(a.nombre||'').trim();
+  if(cual==='a') return n;
+  return !p ? '' : (/^maestr[ií]a\b/i.test(p) ? p : 'Maestría en '+p);
+}
+// cual: 'm' = maestría, 'a' = asignatura
+async function copiarNombresAsig(id, btn, cual){
+  const a=(STATE.asignaturas||[]).find(x=>x.id===id); if(!a) return;
+  const t=_textoNombresAsig(a, cual); let ok=false;
+  if(t){
+    try{ await navigator.clipboard.writeText(t); ok=true; }catch(e){
+      try{ const ta=document.createElement('textarea'); ta.value=t; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); ok=document.execCommand('copy'); ta.remove(); }catch(e2){}
+    }
+  }
+  if(btn){ const antes=btn.textContent; btn.textContent= ok?'✓ Copiado':(t?'No se pudo':'Sin maestría'); btn.classList.toggle('ok',ok); setTimeout(()=>{ btn.textContent=antes; btn.classList.remove('ok'); },1800); }
+}
 // 📁 Carpeta del curso a mano (11-nov-2026, Juan Diego): en cada timer y en la ventana de avance, porque subir el
 // entregable a su carpeta es lo que sigue al completarlo. Sale solo si la asignatura tiene "Link Curso".
 function _linkCarpeta(asigId, asigNombre){
@@ -6710,8 +6734,8 @@ function renderAsignaturas(filtro){
         </div>
         <div class="asig-info ac-grid">
           <div class="ac-col">
-            <div class="asig-name" title="${String(a.nombre).replace(/"/g,'&quot;')}">${a.nombre}</div>
-            ${a.prog?`<div class="asig-prog" title="${_cEsc(a.prog)}">${_cEsc(a.prog)}</div>`:''}
+            <div class="asig-name" title="${String(a.nombre).replace(/"/g,'&quot;')}">${a.nombre}<button type="button" class="ac-cp" title="Copia el nombre exacto para pegarlo en las skills (banner, infografías), sin escribirlo a mano" onclick="event.stopPropagation();copiarNombresAsig('${a.id}',this,'a')">📋 Copiar nombre</button></div>
+            ${a.prog?`<div class="asig-prog" title="${_cEsc(a.prog)}">${_cEsc(a.prog)}<button type="button" class="ac-cp" title="Copia el nombre exacto para pegarlo en las skills (banner, infografías), sin escribirlo a mano" onclick="event.stopPropagation();copiarNombresAsig('${a.id}',this,'m')">📋 Copiar nombre</button></div>`:''}
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
               ${a.link?`<a class="ac-carpeta" href="${a.link}" target="_blank" rel="noopener" onclick="event.stopPropagation()">📁 Carpeta del curso</a>`:''}
               ${timersA>0?`<span style="font-size:11px;color:#15803d;font-weight:600">● ${timersA} timer${timersA>1?'s':''} activo${timersA>1?'s':''}</span>`:''}
