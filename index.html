@@ -934,9 +934,32 @@ textarea{resize:vertical;min-height:70px}
 </div>
 <style>
   /* Botón más legible (10-nov-2026, Juan Diego): fondo blanco, borde y letra del color de la marca (antes el rosado fuerte opacaba la palabra) */
-  #pq-btn{position:fixed;right:22px;bottom:22px;z-index:9000;background:#fff;color:#be123c;border:2px solid #e8336d;border-radius:999px;padding:10px 18px 10px 12px;font-size:14px;font-weight:700;box-shadow:0 6px 20px rgba(232,51,109,.25);cursor:pointer;display:flex;align-items:center;gap:8px}
-  #pq-btn .pq-ico{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#e8336d;color:#fff;font-size:14px;font-weight:800}
-  #pq-btn:hover{transform:translateY(-1px);background:#fff1f5}
+  /* Botón y panel «Tips y Pregúntame» (4-dic-2026): un solo botón con los colores del encabezado; dentro, dos pestañas
+     (Tips primero). Los tips se ven como las sugerencias de Pregúntame y se abren en una pestañita con su explicación. */
+  #pq-btn{position:fixed;right:22px;bottom:22px;z-index:9000;background:linear-gradient(120deg,#a3124a,#c2185b);color:#fff;border:0;border-radius:999px;padding:9px 18px 9px 10px;font-size:14px;font-weight:700;box-shadow:0 6px 18px rgba(163,18,74,.28);cursor:pointer;display:flex;align-items:center;gap:9px}
+  #pq-btn:hover{transform:translateY(-1px);filter:brightness(1.06)}
+  .tips-bulb{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#F2C14E;color:#3A2A00;flex-shrink:0}
+  .tips-bulb svg{width:65%;height:65%}
+  .pq-tabs{display:inline-flex;gap:4px;padding:3px;border-radius:99px;background:rgba(255,255,255,.16)}
+  .pq-tab{display:inline-flex;align-items:center;gap:7px;border:0;background:transparent;color:#fff;font-size:13.5px;font-weight:700;padding:5px 13px 5px 6px;border-radius:99px;cursor:pointer}
+  .pq-tab:hover{background:rgba(255,255,255,.12)}
+  .pq-tab.on{background:#fff;color:#a3124a}
+  .pq-tab-q{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#fff;color:#a3124a;font-size:12px;font-weight:800}
+  .pq-tab.on .pq-tab-q{background:#a3124a;color:#fff}
+  .tip-it{display:block;margin:4px 0 0}
+  .tip-it summary{display:inline-block;padding:5px 10px;border-radius:99px;background:var(--bg3);font-size:11.5px;border:1px solid var(--border);cursor:pointer;list-style:none}
+  .tip-it summary::-webkit-details-marker{display:none}
+  .tip-it summary:hover{background:#fde7ef;border-color:#f5a9c1}
+  .tip-it[open] summary{background:#fde7ef;border-color:#f5a9c1;font-weight:600}
+  .tip-it p{margin:6px 0 8px;padding:9px 12px;border:1px solid var(--border);border-left:3px solid #c2185b;border-radius:10px;background:#fff;font-size:12.5px;line-height:1.5}
+  .pq-ir{color:#be123c;font-weight:600}
+  .pq-desp{margin:6px 0 8px;padding:9px 12px;border:1px solid var(--border);border-left:3px solid #c2185b;border-radius:10px;background:#fff;font-size:12.5px;line-height:1.5}
+  .pq-desp .pq-num{font-size:24px}
+  .pq-desp .pq-rel{display:none}   /* desplegada entre las sugerencias, las relacionadas ya están al lado */
+  .pq-met{margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--bg3);border:1px solid var(--border)}
+  .pq-met b{font-size:11.5px}
+  .main{padding-bottom:84px}   /* que el botón flotante no tape la última fila de las tablas */
+  @media (max-width:600px){ #pq-btn{right:14px;bottom:14px} }
   #pq-ac{position:relative}
   #pq-ac-list{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:#fff;border:1px solid var(--border2);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.15);z-index:5;overflow:hidden;display:none}
   .pq-ac-it{padding:8px 12px;font-size:12.5px;cursor:pointer;border-bottom:1px solid var(--border)} .pq-ac-it:last-child{border-bottom:none}
@@ -958,13 +981,14 @@ textarea{resize:vertical;min-height:70px}
   .pq-cat:first-child{margin-top:2px}
   .pq-chip{display:inline-block;font-size:11px;padding:2px 9px;border-radius:99px;background:var(--bg3);margin:2px 4px 2px 0}
 </style>
-<button id="pq-btn" onclick="pqAbrir()" title="Pregúntame sobre la Fábrica"><span class="pq-ico">?</span>Pregúntame</button>
+<button id="pq-btn" onclick="pqAbrir()" title="Tips y respuestas sobre la Fábrica"><span class="tips-bulb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2V16h5v-.2c.1-.8.5-1.5 1.1-2A6 6 0 0 0 12 3z"/></svg></span>Tips y Pregúntame</button>
 <div id="pq-panel">
-  <div class="pq-head"><div><div style="font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#fff;color:#a3124a;font-size:13px;font-weight:800">?</span>Pregúntame</div><div style="font-size:12px;margin-top:2px">Sobre las materias, el equipo y este dashboard</div></div><span onclick="pqAbrir()" style="cursor:pointer;font-size:20px;line-height:1">×</span></div>
-  <div class="pq-body">
+  <div class="pq-head"><div style="min-width:0"><div class="pq-tabs" role="tablist"><button class="pq-tab" data-tab="tips" role="tab" onclick="pqTab('tips')"><span class="tips-bulb" style="width:20px;height:20px" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2V16h5v-.2c.1-.8.5-1.5 1.1-2A6 6 0 0 0 12 3z"/></svg></span>Tips</button><button class="pq-tab" data-tab="pq" role="tab" onclick="pqTab('pq')"><span class="pq-tab-q" aria-hidden="true">?</span>Pregúntame</button></div><div id="pq-sub" style="font-size:12px;margin-top:6px">Para trabajar más rápido y sin errores</div></div><span onclick="pqAbrir()" title="Cerrar" style="cursor:pointer;font-size:20px;line-height:1;align-self:flex-start">×</span></div>
+  <div class="pq-body" id="pq-tab-tips"><div id="tips-body"></div><div class="pq-mut" style="margin-top:12px"><a class="pq-ir" href="https://jdcruzca.github.io/Proceso_Fabrica_UIDE/#tips" target="_blank" rel="noopener">Ver todos los tips en el portal de la Fábrica ↗</a></div></div>
+  <div class="pq-body" id="pq-tab-pq" style="display:none">
     <div id="pq-ac"><div style="display:flex;gap:6px"><input id="pq-q" maxlength="200" autocomplete="off" placeholder="Ej.: ¿cuántas de diciembre faltan por entregar?" oninput="pqAutocompletar()" onkeydown="pqTecla(event)" onblur="setTimeout(pqOcultarAc,150)"><button class="btn btn-primary btn-sm" onclick="pqPreguntar()">Preguntar</button></div>
       <div id="pq-ac-list"></div></div>
-    <div id="pq-mas" style="display:none;margin-top:8px"><span class="pq-s" onclick="pqVerSugerencias()">← Hacer otra pregunta</span></div>
+    <div id="pq-mas" style="display:none;margin-top:8px"><span class="pq-s" onclick="pqVerSugerencias()">× Cerrar esta respuesta</span></div>
     <div id="pq-r"></div>
     <div id="pq-sug" style="margin-top:8px"></div>
     <div class="pq-mut" style="margin-top:10px">Respondo solo sobre la Fábrica, con los datos del dashboard. No soy una IA de uso general.</div>
@@ -990,7 +1014,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026120302;
+const DASHBOARD_VERSION = 2026120403;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -9422,6 +9446,124 @@ const _PQ_MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','ago
 const _pqNorm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[¿?¡!.,;:()"]/g,' ').replace(/\s+/g,' ').trim();
 const _pqEsc = s => String(s==null?'':s).replace(/[&<>"]/g, ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
 const _pqF = ymd => { if(!ymd) return '—'; const p=String(ymd).slice(0,10).split('-'); return p[2]+'/'+p[1]+'/'+p[0]; };
+// ═══════════════════════════════════════════════════════════════════════════
+//  📗 PREGUNTAS DEL PROCESO Y 💡 TIPS (3-dic-2026, Juan Diego)
+//  Vienen del portal de la Fábrica (https://jdcruzca.github.io/Proceso_Fabrica_UIDE/). Solo se agregaron las que el
+//  dashboard no respondía ya: las repetidas (proceso, entregables de diseño, cierre, timers, vacaciones) se unieron con
+//  la respuesta que ya existía, para que nada salga dos veces. Las que tienen versión 2026 y 2027 van en una sola
+//  respuesta con las dos. Las respuestas se ajustaron a cómo funciona hoy el dashboard (cierre por frente, la regla
+//  "sin movimiento" apagada, el plazo que arranca al terminar la materia anterior).
+// ═══════════════════════════════════════════════════════════════════════════
+const PQ_PORTAL_URL = 'https://jdcruzca.github.io/Proceso_Fabrica_UIDE/';
+// cat: sección de sugerencias · q: pregunta · a: respuesta (o a27 + a26: metodología 2027 vigente y 2026 anterior)
+// ir: sección del portal · kw: palabras clave para encontrarla escrita con otras palabras
+const PQ_FABRICA = [
+  {cat:'🧭 Para empezar', q:'¿Quién me asigna la siguiente materia?', a:'El dashboard, de forma automática y según la fecha de lanzamiento, con las vencidas primero. Además te reserva la próxima (queda pre-asignada) antes de que termines. Nadie asigna materias a mano.', ir:'cola', kw:'asignar asigna asignacion asignan siguiente proxima cola reserva preasignada pre asignada'},
+  {cat:'🧭 Para empezar', q:'¿Cuánto tiempo tengo por materia?', a:'3 días hábiles en diseño y 1 día hábil en video. El plazo empieza cuando terminas tu materia anterior (o, si estabas libre, cuando se te asigna), aunque no hayas prendido un timer. Lo ves en la pestaña Tiempos.', ir:'cola', kw:'tiempo plazo dias cuanto duracion demoro tardo'},
+  {cat:'🧭 Para empezar', q:'¿Cómo abro una skill en ChatGPT?', a:'Usa ChatGPT de escritorio. Abre un chat nuevo en la pestaña Work y, con el botón (+) de la barra de escritura, elige la skill. Trabaja cada clase en un chat distinto.', ir:'diseno-6', kw:'skill skills chatgpt abrir abro work boton usar uso'},
+  {cat:'🧭 Para empezar', q:'¿Qué cambió en la metodología 2027?', a:'En diseño, los interactivos van dentro del HTML con la skill H 2.0 y ya no hay Genially; las infografías y el banner salen de una skill. El resto del proceso sigue igual. La 2027 es la vigente y se adopta poco a poco: tu materia puede ir todavía con la 2026.', ir:'cambios', kw:'cambio cambios cambio nueva metodologia 2027 2026 anterior vigente'},
+
+  {cat:'🎨 Diseño', q:'¿Qué skill uso en cada etapa?', a27:'Etapa 4: H 2.0 — Canvas. Etapa 5: Image Batch Generator. Etapa 6: Guiones Infografías. Etapas 7 y 8: Infografías y Banners EIG/UIDE. La etapa 2 (Estructuras Canvas) se hace a mano, sin skill.', a26:'Etapa 4: Guiones Geniallys. Etapa 6: HTML para Canvas. Etapa 7: Guiones Infografías. Etapa 8: Image Batch Generator. La etapa 2 (Estructuras Canvas) se hace a mano, sin skill.', ir:'diseno', kw:'skill skills herramienta etapa etapas cual'},
+  {cat:'🎨 Diseño', q:'¿Qué es el Mapa Maestro?', a27:'Es lo primero que entrega H 2.0: por subtema, su código y título, 4 apartados, el interactivo de cada apartado y los recursos y anexos asignados. Lo apruebas antes de que genere los HTML.', a26:'Es lo primero que entrega la skill HTML para Canvas: los temas, los 4 apartados de cada HTML, el Genially de cada uno y los recursos adicionales (tablas, figuras, códigos, anexos). Lo apruebas antes de que genere los HTML, porque guía todo el proceso.', ir:'diseno-4', kw:'mapa maestro html aprobar apartados interactivo'},
+  {cat:'🎨 Diseño', q:'¿Qué frases uso para aprobar y continuar?', a27:'Para aprobar el mapa: «Apruebo el Mapa Maestro. Continúa con el HTML del primer subtema.» Para pedir cambios: «En el subtema [código], ajusta [apartado o interactivo] así: [cambio].» Para aprobar una unidad: «Aprobado. Entrega los recursos y prompts de esta unidad y continúa con el siguiente subtema.»', a26:'«Aprobado», después de revisar el HTML en Canvas: la skill entrega sus prompts de imagen. «continúa», cuando ya descargaste su documento de prompts y lo subiste a Drive: la skill pasa al siguiente HTML.', ir:'diseno-4', kw:'aprobado aprobar apruebo continua continuar frases frase h2 cambios escribo'},
+  {cat:'🎨 Diseño', q:'¿Se siguen haciendo Geniallys?', a27:'En diseño, no. El contenido interactivo ahora va dentro de cada HTML: H 2.0 pone un interactivo después de cada uno de los 4 apartados.', a26:'Sí: un guion y un Genially por tema. Publica cada Genially, copia su enlace o código de inserción (iframe) y pégalo en el documento de links de su clase, indicando el tema. Guarda los 3 documentos en la carpeta de Geniallys en Drive y descárgalos a tu carpeta Asignatura.', ir:'diseno-4', kw:'genially geniallys interactivo siguen links enlaces iframe insercion publicar documento documentos'},
+  {cat:'🎨 Diseño', q:'¿Dónde guardo las imágenes generadas?', a:'En la carpeta Renders, dentro de la carpeta de imágenes de cada clase. Cada conjunto va en su propia carpeta, con el nombre de su tema.', ir:'diseno-8', kw:'imagenes imagen guardar guardo renders carpeta zip generadas'},
+  {cat:'🎨 Diseño', q:'Magnific no aparece, ¿qué hago?', a:'No detengas el trabajo. Pide que revisen el acceso del espacio de trabajo y usa Pexels; si no hay, Openverse, verificando licencia y autoría. Genera una imagen solo si el interactivo la necesita y no hay una de stock.', ir:'diseno-4', kw:'magnific aparece sale funciona falla pexels openverse stock'},
+  {cat:'🎨 Diseño', q:'¿Cómo genero las infografías?', a27:'Adjunta los 3 guiones en Word a la skill Infografías y Banners, pega el prompt de producción y revisa cada PDF contra su guion. Si pide las fuentes Barlow, adjúntalas.', a26:'Se hacen a mano con las plantillas de infografía (versión de octubre de 2026), para Affinity, Illustrator y Canva.', ir:'diseno-7', kw:'infografia infografias automaticas genero hago pdf skill plantilla plantillas barlow affinity illustrator canva'},
+  {cat:'🎨 Diseño', q:'¿Cómo genero el banner?', a27:'Con la skill Infografías y Banners: das el nombre exacto de la asignatura y de la maestría y recibes un PNG de 3310 × 1323 px. Está en piloto: si no queda bien, hazlo a mano con las plantillas. Registra el timer «Creación de banner».', a26:'A mano, con la plantilla de banner (Affinity e Illustrator). Antes de crearlo, confirma los nombres vigentes de la maestría y la materia. Registra el timer «Creación de banner».', ir:'diseno-8', kw:'banner plantilla plantillas png piloto genero hago'},
+  {cat:'🎨 Diseño', q:'¿Qué hago si los documentos no coinciden?', a:'No empieces esa parte. Regístralo en el documento de incidencias (asignatura, clase, documento y qué pasa) y espera la corrección de Diseño Instruccional. Un error de origen se repite en todos los recursos.', ir:'diseno-1', kw:'documentos documento coinciden coincide falta faltan incidencia incidencias temas empiezo'},
+
+  {cat:'🎬 Video', q:'¿Cómo hago un video en Synthesia?', a:'Pasa el guion por la skill de video en 3 pasos (guion limpio, storyboard y prompt). Luego pega el prompt del paso 3 en Synthesia, configura y genera.', ir:'video-2', kw:'video videos synthesia hacer hago avatar guion storyboard'},
+  {cat:'🎬 Video', q:'¿Qué configuración uso en Synthesia?', a:'Modo Maintain, el avatar que corresponda, duración Medium, en Style el Branding Maestrías EIG y en Delivery Dynamic. Luego haz los ajustes manuales en Edit.', ir:'video-3', kw:'configuracion configurar synthesia maintain medium branding dynamic avatar'},
+  {cat:'🎬 Video', q:'¿Cómo debe grabar el profesor su video?', a:'Con el celular en horizontal a la altura de los ojos, luz natural, lugar silencioso y plano medio. Saluda, dice su nombre, quién es y su experiencia.', ir:'video-4', kw:'profesor docente grabar graba video grabacion celular'},
+
+  {cat:'⏱ Timers y estados', q:'¿Puedo tener dos timers abiertos?', a:'No. Usa un timer a la vez: dos en paralelo cuentan el mismo tiempo dos veces.', ir:'cola', kw:'dos timers paralelo abiertos varios simultaneo'},
+  {cat:'⏱ Timers y estados', q:'Activé un timer por error, ¿qué hago?', a:'Detenlo y avisa a coordinación con la materia, la tarea y la hora, para eliminarlo.', ir:'cola', kw:'timer error equivocado equivocada borrar eliminar active'},
+  {cat:'⏱ Timers y estados', q:'¿Qué es una materia Vencida?', a:'Una materia que pasó su tope de fábrica (lanzamiento menos 10 días hábiles, lo que necesita la carga en Canvas) sin completarse. Se marca con «VENCIDA» y va primero en la cola.', ir:'ingreso', kw:'vencida vencidas tope fecha'},
+  {cat:'⏱ Timers y estados', q:'¿Me pueden quitar una materia si no prendo el timer?', a:'No. La materia que ya empezaste es tuya hasta terminarla: la regla «Sin movimiento», que la pasaba a otra persona, se apagó el 5 de noviembre de 2026. Solo una materia reservada que aún no empiezas puede pasar a otra persona si llega algo más urgente. Igual, el plazo corre aunque no prendas el timer.', ir:'cola', kw:'sin movimiento reasigna quitar quitan quita pasa otra persona prendo timer reservada'},
+
+  {cat:'📦 Cierre y entrega', q:'¿Por qué no salió el correo a UIDE?', a:'El correo sale solo cuando la materia pasa a Completada (todos los entregables y el cierre completo) y tiene registrado el enlace del curso. Si las dos cosas están y no salió, avisa a coordinación.', ir:'entrega', kw:'correo email uide salio sale envio enlace link curso'},
+  {cat:'📦 Cierre y entrega', q:'¿Qué se revisa al cargar a Canvas?', a:'Un checklist de 8 puntos: maquetación por clase, estructura según la matriz, resultados de aprendizaje, quizzes, Qué hemos aprendido, conclusiones, nombres y que enlaces y videos abran.', ir:'canvas', kw:'canvas cargue cargar montar checklist'},
+
+  {cat:'📁 Archivos', q:'¿Dónde están los fondos por clase?', a:'En el banco de imágenes: vino para la Clase 1, beige para la Clase 2 y negro para la Clase 3.', ir:'recursos', kw:'fondos fondo clase colores color banco imagenes'}
+];
+// Tips (pestaña 💡 Tips del panel; los mismos 24 del portal, 4-dic-2026). Se pueden preguntar también en Pregúntame.
+const FAB_TIPS = [
+  ["Con ChatGPT y las skills", "¿Cómo cargo los documentos en ChatGPT?", "Pega el enlace de Drive del archivo en el chat, en lugar de descargarlo y volver a subirlo. Es más rápido, no ocupa espacio, gasta menos créditos y comete menos errores, porque la skill lee la versión vigente del documento. Solo necesitas activar una vez el complemento de Google Drive en ChatGPT. Si el enlace no abre, pide acceso: no descargues una copia.", "cargar cargo carga subir subo adjuntar documento documentos enlace link drive complemento creditos"],
+  ["Con ChatGPT y las skills", "¿Cuándo abro un chat nuevo?", "Usa un chat por clase y nunca mezcles clases. Si el chat ya es muy largo, abre uno nuevo para lo que sigue: en chats largos la skill empieza a mezclar información y cada mensaje gasta más créditos.", "chat nuevo largo clase mezclar conversacion"],
+  ["Con ChatGPT y las skills", "¿Cómo pido correcciones a una skill?", "Todas juntas, en un solo mensaje y con el código: «En C1_T2: 1) … 2) … 3) …». Agrega «Cambia solo esto; no regeneres el resto». Cada mensaje vuelve a procesar todo el chat: menos mensajes son menos créditos y menos riesgo de dañar lo que ya estaba bien.", "corregir correccion correcciones cambios ajustes pedir regenerar"],
+  ["Con ChatGPT y las skills", "Se cortó la respuesta, ¿empiezo de cero?", "No. Escribe «Continúa desde el subtema C02_T03» (o el que corresponda). Abrir otro chat obliga a leer todo el documento otra vez.", "corto corta cortada error se detuvo continuar empezar cero"],
+  ["Con ChatGPT y las skills", "¿Tengo que volver a cargar el documento?", "No, si sigues en el mismo chat: escribe «el documento que ya te pasé». Volver a cargarlo gasta créditos y puede dejar dos versiones en la conversación.", "volver cargar otra vez documento mismo chat"],
+  ["Con ChatGPT y las skills", "¿Cómo corrijo algo visual?", "Con una captura de pantalla: adjúntala y di qué cambiar y dónde (clase, sección o apartado). Es más preciso que describirlo con palabras.", "visual captura pantalla imagen diseño corregir"],
+  ["Con ChatGPT y las skills", "¿Con qué genero las imágenes?", "Puedes usar los complementos de Canva o de Magnific en ChatGPT. Son una recomendación: sin ellos, ChatGPT también genera las imágenes.", "imagen imagenes generar crear canva magnific complemento"],
+  ["Con ChatGPT y las skills", "¿Escribo los prompts a mano?", "No. Usa el botón «Copiar» que aparece junto a cada frase y prompt del portal, y pégalo en la skill. Así no se cambia ni se pierde ninguna palabra.", "prompt prompts copiar escribir mano"],
+  ["Para no cometer errores", "¿Cómo evito errores en los nombres?", "Arma la ficha de la materia al empezar: copia en una nota el nombre exacto de la maestría, de la asignatura y de cada clase, tomados del dashboard y de los documentos. Pégala cada vez que una skill pida nombres (banner, infografías). Nunca los escribas a mano.", "nombres nombre maestria asignatura ficha errores escribir"],
+  ["Para no cometer errores", "¿Qué reviso antes de aprobar el Mapa Maestro?", "Cuenta los temas: deben ser los mismos del Documento de Clase y de la Estructura Canvas. Revisa también que cada título sea exacto. Si falta o sobra uno, corrígelo antes de aprobar: el mapa guía todo lo demás.", "mapa maestro aprobar contar temas revisar"],
+  ["Para no cometer errores", "¿Cómo verifico los nombres de los archivos?", "Usa siempre los códigos CXX_TXX y pide a la skill: «Verifica que los nombres de archivo coincidan con los códigos del Mapa Maestro».", "archivos nombres codigos verificar convencion"],
+  ["Para no cometer errores", "¿Cuándo subo los archivos a Drive?", "Apenas apruebes cada entregable, no al final. Si se daña tu equipo no pierdes nada, el resto del equipo ve el avance y el cierre se revisa más rápido.", "subir drive cuando final guardar perder"],
+  ["Para no cometer errores", "¿Cuándo inicio el timer?", "Antes de empezar la tarea, y lo pausas cuando paras. Un timer olvidado o encendido en paralelo daña las cifras de todo el equipo; si te pasa, avisa a coordinación.", "timer iniciar empezar pausar olvidar"],
+  ["Para no cometer errores", "Corregí lo mismo varias veces, ¿qué hago?", "Avísale a coordinación con un ejemplo. Cuando un error se repite, se ajustan las instrucciones de la skill para que deje de pasar.", "repite repetido error mismo varias veces skill mejorar"],
+  ["Atajos y organización", "¿Cómo veo dos ventanas a la vez?", "Divide la pantalla: en Windows, Windows + flecha izquierda o derecha; en Mac, deja el puntero sobre el botón verde de la ventana. Por ejemplo, el Documento de Clase a un lado y ChatGPT al otro: comparas sin cambiar de ventana.", "atajo atajos pantalla dividir dividida dos ventanas lado split"],
+  ["Atajos y organización", "¿Cómo cambio rápido de programa?", "Con Alt + Tab en Windows (Cmd + Tab en Mac). Mantén Alt y pulsa Tab varias veces para elegir la ventana.", "atajo atajos alt tab cambiar programa ventana rapido"],
+  ["Atajos y organización", "¿Cómo cambio rápido de pestaña?", "Ctrl + Tab pasa a la siguiente pestaña y Ctrl + 1 a 8 salta a una pestaña por su posición (Cmd en Mac). Ctrl + W cierra la pestaña y Ctrl + Shift + T reabre la que cerraste por error.", "atajo atajos pestaña pestañas cambiar cerrar reabrir ctrl tab navegador"],
+  ["Atajos y organización", "¿Cómo ordeno las pestañas de una materia?", "Crea un grupo de pestañas: clic derecho en una pestaña, elige Agregar pestaña a grupo nuevo y ponle el código de la materia. Deja ahí el dashboard, la carpeta, ChatGPT y Canvas. El grupo se puede contraer y no se mezcla con lo demás.", "atajo atajos grupo grupos pestañas ordenar organizar navegador chrome"],
+  ["Atajos y organización", "¿Cómo tengo a mano los enlaces de todos los días?", "Ponlos en la barra de favoritos: el dashboard, este portal, la carpeta de la materia y las skills. Ctrl + Shift + B la muestra u oculta (Cmd + Shift + B en Mac).", "atajo atajos favoritos marcadores barra enlaces links"],
+  ["Atajos y organización", "¿Cómo pego varias cosas sin volver a copiarlas?", "Activa el historial del portapapeles con Windows + V: guarda lo último que copiaste y eliges qué pegar. Sirve para la ficha de la materia: copias una vez los nombres y los pegas cuando los necesites.", "atajo atajos portapapeles historial copiar pegar windows v"],
+  ["Atajos y organización", "¿Cómo pego texto sin el formato de otro documento?", "Con Ctrl + Shift + V (en Mac, Cmd + Option + Shift + V). Pega solo el texto, sin fuentes ni colores ajenos. Úsalo al pasar textos a la Estructura Canvas o a ChatGPT.", "atajo atajos pegar sin formato formato texto plano estructura"],
+  ["Atajos y organización", "¿Cómo hago una captura rápida?", "Windows + Shift + S en Windows y Cmd + Shift + 4 en Mac: seleccionas el área y queda copiada. Pégala directo en ChatGPT con Ctrl + V para pedir una corrección.", "atajo atajos captura pantallazo recorte imagen screenshot"],
+  ["Atajos y organización", "¿Cómo encuentro algo en un documento largo?", "Ctrl + F busca una palabra en el documento o en la página (Cmd + F en Mac). En Word y Google Docs, Ctrl + H busca y reemplaza en todo el documento.", "atajo atajos buscar encontrar reemplazar documento largo ctrl f"],
+  ["Atajos y organización", "¿Cómo separo producción de lo demás?", "Usa escritorios virtuales: Windows + Ctrl + D crea uno nuevo y Windows + Ctrl + flecha cambia entre ellos (en Mac, Control + flecha). Por ejemplo, uno para producir y otro para Teams y correo.", "atajo atajos escritorio escritorios virtuales separar teams correo"]
+];
+// Todo junto, para buscar: las del proceso y los tips (estos se muestran como "💡 Tip")
+const _PQ_FIJAS = [...PQ_FABRICA, ...FAB_TIPS.map(([g,q,a,kw])=>({cat:'💡 Tips', tip:g, q, a, ir:'tips', kw}))];
+function _pqFijaHTML(p){
+  let h = p.a ? '<div>'+_pqEsc(p.a)+'</div>' : '';
+  if(p.a27) h += '<div><b>Metodología 2027 (vigente):</b> '+_pqEsc(p.a27)+'</div>';
+  if(p.a26) h += '<div class="pq-met"><b>Si tu materia va con la metodología 2026:</b> '+_pqEsc(p.a26)+'</div>';
+  if(p.ir) h += '<div style="margin-top:8px"><a class="pq-ir" href="'+PQ_PORTAL_URL+'#'+p.ir+'" target="_blank" rel="noopener">Ver en el portal de la Fábrica ↗</a></div>';
+  const rel = _PQ_FIJAS.filter(x=>x!==p && x.cat===p.cat && (!p.tip || x.tip===p.tip)).slice(0,3);
+  if(rel.length) h += '<div class="pq-rel"><div class="pq-cat" style="margin-top:10px">Relacionadas</div>'+rel.map(x=>`<span class="pq-s" onclick="pqPreguntar(this.textContent)">${_pqEsc(x.q)}</span>`).join('')+'</div>';
+  return { titulo:(p.tip?'💡 ':'')+p.q, html:h };
+}
+const _pqFijaExacta = q => _PQ_FIJAS.find(p=>_pqNorm(p.q)===q);
+// Búsqueda por palabras (como en el portal): 3 puntos si la palabra está en la pregunta o sus palabras clave, 1 si solo
+// está en la respuesta. Se usa solo cuando ninguna respuesta del dashboard entendió la pregunta.
+const _PQ_STOP = new Set('el la los las lo le les de del al en y o u a que un una unos unas por para con mi mis me se es son como donde cual cuales cuando quien hago hacer hay su sus si no esta este esto eso estan tengo tiene puedo debo ya muy mas pero sobre entre cuanto cuantos cuanta cuantas algo ahora'.split(' '));
+function _pqFijaBuscar(q){
+  const ts=q.replace(/[^a-z0-9ñ ]/g,' ').split(' ').filter(w=>w.length>2 && !_PQ_STOP.has(w));
+  if(!ts.length) return null;
+  let mejor=null, pmax=0;
+  _PQ_FIJAS.forEach(p=>{
+    const fuerte=_pqNorm(p.q+' '+p.kw), debil=_pqNorm([p.a,p.a27,p.a26].filter(Boolean).join(' '));
+    let s=0; ts.forEach(t=>{ const r=t.length>5?t.slice(0,5):t; if(fuerte.includes(r)) s+=3; else if(debil.includes(r)) s+=1; });
+    if(s>pmax){ pmax=s; mejor=p; }
+  });
+  return pmax>=3 ? mejor : null;
+}
+// Pestaña Tips del panel (4-dic-2026): cada tip es una sugerencia que se abre con su explicación; solo uno abierto a la vez.
+const _TIPS_ICO = {'Con ChatGPT y las skills':'💬','Para no cometer errores':'✅','Atajos y organización':'⌨️'};
+function tipsPintar(){
+  const el=document.getElementById('tips-body'); if(!el || el.dataset.ok) return;
+  const grupos=[...new Set(FAB_TIPS.map(t=>t[0]))];
+  el.innerHTML=grupos.map(g=>`<div class="pq-cat">${_TIPS_ICO[g]||'💡'} ${_pqEsc(g)}</div>`+
+    FAB_TIPS.filter(t=>t[0]===g).map(t=>`<details class="tip-it"><summary>${_pqEsc(t[1])}</summary><p>${_pqEsc(t[2])}</p></details>`).join('')).join('');
+  el.querySelectorAll('details').forEach(d=>d.addEventListener('toggle',()=>{ if(d.open) el.querySelectorAll('details[open]').forEach(o=>{ if(o!==d) o.open=false; }); }));
+  el.dataset.ok='1';
+}
+let _pqTabActual='tips';   // al abrir por primera vez se ve Tips; después, la última pestaña usada
+function pqTab(t){
+  _pqTabActual = t==='pq' ? 'pq' : 'tips';
+  const esPq=_pqTabActual==='pq';
+  document.getElementById('pq-tab-tips').style.display = esPq?'none':'';
+  document.getElementById('pq-tab-pq').style.display = esPq?'':'none';
+  document.querySelectorAll('#pq-panel .pq-tab').forEach(b=>b.classList.toggle('on', b.dataset.tab===_pqTabActual));
+  const sub=document.getElementById('pq-sub'); if(sub) sub.textContent = esPq ? 'Sobre las materias, el equipo y este dashboard' : 'Para trabajar más rápido y sin errores';
+  if(esPq){ pqSugerencias(); const i=document.getElementById('pq-q'); if(i) i.focus(); } else tipsPintar();
+  const b=document.getElementById(esPq?'pq-tab-pq':'pq-tab-tips'); if(b) b.scrollTop=0;
+}
+function tipsAbrir(){ const p=document.getElementById('pq-panel'); if(p && p.style.display!=='flex') pqAbrir(); pqTab('tips'); }
+document.addEventListener('keydown', ev=>{ if(ev.key==='Escape'){ const p=document.getElementById('pq-panel'); if(p && p.style.display==='flex') p.style.display='none'; } });
+
 // Preguntas sugeridas por sección (12-nov-2026, Juan Diego). Sin nombres de personas (nadie debe sentirse vigilado):
 // "¿En qué está diseño?" / "¿En qué está video?" muestran al equipo completo. Los meses se ponen solos (este mes y los
 // dos siguientes), para que las sugerencias no queden viejas.
@@ -9431,7 +9573,12 @@ function _pqSecciones(){
     ['📦 Entregas', ['¿Cómo van las de '+m(1)+'?', '¿Cuáles materias de '+m(1)+' se han entregado?', '¿Cuántas materias se entregaron en '+m(0)+'?']],
     ['📥 Lo que llega de instruccional', ['¿Cuántas de '+m(1)+' faltan por recibir de instruccional?', '¿Cuántas materias de '+m(2)+' hemos recibido de instruccional?']],
     ['🏭 Producción', ['¿En qué está diseño?', '¿En qué está video?']],
-    ['📘 Cómo trabajamos', ['¿Cuál es el proceso de una materia?', '¿Cuáles son los entregables de diseño?', '¿Qué revisa el cierre de video?', '¿Qué encuentro en la pestaña Tiempos?']]
+    // 3-dic-2026: preguntas del proceso (portal de la Fábrica) unidas con las que ya respondía el dashboard
+    ...['🧭 Para empezar','🎨 Diseño','🎬 Video','⏱ Timers y estados','📦 Cierre y entrega','📁 Archivos'].map(c=>[c, [
+      ...({'🧭 Para empezar':['¿Cuál es el proceso de una materia?'], '🎨 Diseño':['¿Cuáles son los entregables de diseño?'],
+           '⏱ Timers y estados':['¿Qué encuentro en la pestaña Tiempos?'], '📦 Cierre y entrega':['¿Qué revisa el cierre?','¿Por qué mi materia está en 99 %?']}[c]||[]),
+      ...PQ_FABRICA.filter(p=>p.cat===c).map(p=>p.q),
+      ...({'📁 Archivos':['¿Dónde pido vacaciones?','¿Qué días cuentan para los plazos?']}[c]||[])]])
   ];
 }
 const _PQ_SUGERENCIAS = _pqSecciones().flatMap(x=>x[1]);
@@ -9483,10 +9630,25 @@ function _pqAsignaturaDe(q){
 
 // ── Las respuestas ── cada una: [prueba(q), responder(q) → {titulo, html}]
 const _PQ_RESPUESTAS = [
+  // 3-dic-2026 · del portal de la Fábrica. Van primero porque las reglas generales ("faltan", "timer") las taparían.
+  [q=>/\bdocumentos?\b/.test(q) && /(coincid|falta|faltan|incomplet|no estan|no llegan)/.test(q),
+   ()=>_pqFijaHTML(PQ_FABRICA.find(p=>p.q==='¿Qué hago si los documentos no coinciden?'))],
+  [q=>/\btimers?\b/.test(q) && /\b(dos|varios|paralelo|al mismo tiempo|simultane\w*|abiertos)\b/.test(q),
+   ()=>_pqFijaHTML(PQ_FABRICA.find(p=>p.q==='¿Puedo tener dos timers abiertos?'))],
+  [q=>/\btimers?\b/.test(q) && /(error|equivoc|sin querer|por accidente)/.test(q),
+   ()=>_pqFijaHTML(PQ_FABRICA.find(p=>p.q==='Activé un timer por error, ¿qué hago?'))],
+  [q=>/\b99\b|falta cierre|noventa y nueve/.test(q),
+   ()=>{
+     const L=STATE.asignaturas.filter(a=>a.status!=='Completada' && progAsig(a)===100 && !cierreCompletoAsig(a));
+     return { titulo:'¿Por qué mi materia está en 99 %?',
+       html:'Ya tiene todos los entregables, pero le falta el <b>cierre</b>: el banner (timer «Creación de banner») o algún punto de <b>Cierre Diseño</b> (5 puntos) o de <b>Cierre Video</b> (4 puntos). En Asignaturas aparece con la etiqueta «FALTA CIERRE».'+
+         (L.length?'<div style="margin-top:8px"><b>Hoy están así:</b>'+_pqLista(L,a=>'falta '+_pqEsc(faltaCierreTexto(a)))+'</div>':'<div class="pq-mut" style="margin-top:6px">Hoy ninguna materia está en 99 %.</div>')+
+         '<div style="margin-top:8px"><a class="pq-ir" href="'+PQ_PORTAL_URL+'#cierre" target="_blank" rel="noopener">Ver en el portal de la Fábrica ↗</a></div>' };
+   }],
   // Proceso completo
   [q=>/(proceso|flujo|pasos|ciclo|como funciona|de principio a fin|hasta que se envia|hasta que se entrega)/.test(q) && !/\b(cuantas|cuantos)\b/.test(q),
    ()=>({ titulo:'🔄 El proceso de una materia',
-     html:'<ol class="pq-ul"><li><b>Llega de instruccional</b> y coordinación la registra en <i>Nueva asignatura</i> (con su fecha de lanzamiento).</li><li><b>Calidad de entrada</b>: se revisa con la pauta de 9 puntos; si falla algo, vuelve a instruccional.</li><li><b>Cola</b>: el dashboard la asigna sola, por urgencia, a quien se libere (o queda pre-asignada).</li><li><b>Producción</b>: diseño y video trabajan en paralelo, cada uno con sus timers. Cada tarea completada marca su entregable.</li><li><b>Cierre</b>: diseño hace el banner y su Cierre Diseño (5 puntos); video su Cierre Video (4 puntos).</li><li><b>Entrega</b>: con todo completo, la materia pasa sola a <i>Completada</i> y sale el correo a UIDE.</li></ol>' })],
+     html:'<ol class="pq-ul"><li><b>Llega de instruccional</b> y coordinación la registra en <i>Nueva asignatura</i> (con su fecha de lanzamiento).</li><li><b>Calidad de entrada</b>: se revisa con la pauta de 9 puntos; si falla algo, vuelve a instruccional.</li><li><b>Cola</b>: el dashboard la asigna sola, por urgencia, a quien se libere (o queda pre-asignada).</li><li><b>Producción</b>: diseño y video trabajan en paralelo, cada uno con sus timers. Cada tarea completada marca su entregable.</li><li><b>Cierre</b>: diseño hace el banner y su Cierre Diseño (5 puntos); video su Cierre Video (4 puntos).</li><li><b>Cargue a Canvas</b>: se monta la materia, se revisa con el checklist de 8 puntos y se registra el enlace del curso.</li><li><b>Entrega</b>: con todo completo, la materia pasa sola a <i>Completada</i> y sale el correo a UIDE.</li></ol><div style="margin-top:6px"><a class="pq-ir" href="'+PQ_PORTAL_URL+'" target="_blank" rel="noopener">Ver el proceso paso a paso en el portal de la Fábrica ↗</a></div>' })],
   // Materias por recibir de instruccional (Cronograma que aún no entra a la Fábrica)
   [q=>/(falta|faltan|pendiente|no han llegado|no ha llegado|sin recibir|por recibir|no han ingresado)/.test(q) && /(recib|instruccional|lleg|ingres)/.test(q),
    async q=>{
@@ -9593,7 +9755,7 @@ const _PQ_RESPUESTAS = [
   // Entregables de diseño
   [q=>/entregable/.test(q) && /(disen|disenador|disenadora)/.test(q),
    ()=>({ titulo:'🎨 Entregables de diseño',
-     html:'Por <b>cada una de las 3 clases</b> (12 en total):<ul class="pq-ul"><li>Estructura de contenido (HTML)</li><li>Interacción (Genially)</li><li>Infografía</li><li>Imágenes</li></ul>Además, para cerrar: el <b>banner</b> (se marca solo con el timer "Creación de banner") y los 5 puntos de <b>Cierre Diseño</b>.<div class="pq-mut">Se marcan solos al completar el timer de cada tarea. La infografía lleva un solo timer, sin clase, que marca las 3 clases.</div>' })],
+     html:'Por <b>cada una de las 3 clases</b> (12 en total):<ul class="pq-ul"><li>Estructura de contenido (HTML)</li><li>Interacción (Genially)</li><li>Infografía</li><li>Imágenes</li></ul>Además, para cerrar: el <b>banner</b> (se marca solo con el timer "Creación de banner") y los 5 puntos de <b>Cierre Diseño</b>.<div class="pq-mut">Se marcan solos al completar el timer de cada tarea. La infografía lleva un solo timer, sin clase, que marca las 3 clases.</div><div class="pq-met"><b>Qué se produce con la metodología 2027 (vigente):</b> 3 estructuras Canvas; por cada subtema, un HTML con 4 interactivos, su ZIP de recursos y su TXT de prompts; 5 imágenes por HTML; 3 guiones de infografía, 3 infografías en PDF y el banner en PNG.</div><div style="margin-top:8px"><a class="pq-ir" href="'+PQ_PORTAL_URL+'#diseno" target="_blank" rel="noopener">Ver en el portal de la Fábrica ↗</a></div>' })],
   // Entregables de video
   [q=>/entregable/.test(q) && /(video|editor|edicion)/.test(q),
    ()=>({ titulo:'🎬 Entregables de video',
@@ -9606,6 +9768,12 @@ const _PQ_RESPUESTAS = [
   [q=>/(calidad|estandar|cierre|checklist|revisar|revision)/.test(q) && /(disen|banner)/.test(q),
    ()=>({ titulo:'✅ Cierre Diseño · estándares de calidad',
      html:'<ol class="pq-ul"><li>Banner cargado (se marca con el timer "Creación de banner")</li>'+REVISION_ITEMS.filter(([k])=>REVISION_ITEMS_FRENTE.diseno.includes(k)).map(([,l])=>'<li>'+_pqEsc(l)+'</li>').join('')+'</ol><div class="pq-mut">Están en Asignaturas → cada materia → pestaña "Cierre Diseño".</div>' })],
+  // Cierre sin decir el frente (3-dic-2026): los dos
+  [q=>/cierre/.test(q) && !/(falta cierre)/.test(q),
+   ()=>({ titulo:'✅ Qué revisa el cierre',
+     html:'Cada frente cierra su parte antes de que la materia pase a Completada.<div style="margin-top:6px"><b>🎨 Cierre Diseño</b></div><ol class="pq-ul"><li>Banner cargado (se marca con el timer "Creación de banner")</li>'+REVISION_ITEMS.filter(([k])=>REVISION_ITEMS_FRENTE.diseno.includes(k)).map(([,l])=>'<li>'+_pqEsc(l)+'</li>').join('')+'</ol>'+
+       '<div><b>🎬 Cierre Video</b></div><ol class="pq-ul">'+REVISION_ITEMS.filter(([k])=>REVISION_ITEMS_FRENTE.video.includes(k)).map(([,l])=>'<li>'+_pqEsc(l)+'</li>').join('')+'</ol>'+
+       '<div class="pq-mut">Están en Asignaturas → cada materia → pestañas "Cierre Diseño" y "Cierre Video".</div><div style="margin-top:8px"><a class="pq-ir" href="'+PQ_PORTAL_URL+'#cierre" target="_blank" rel="noopener">Ver en el portal de la Fábrica ↗</a></div>' })],
   // Calidad de entrada
   [q=>/calidad de entrada|9 puntos|pauta/.test(q),
    ()=>({ titulo:'🔎 Calidad de entrada',
@@ -9615,9 +9783,10 @@ const _PQ_RESPUESTAS = [
    ()=>({ titulo:'🎯 Meta semanal',
      html:'La meta semanal se quitó (20-nov-2026): en diseño cada materia dura distinto según sus subtemas y anexos, así que no se medía bien. Ahora el rendimiento se mide por <b>materia completa</b> en la pestaña <b>Tiempos</b>, y cada diseñador anota los <b>subtemas y anexos</b> de cada clase en la pestaña Asignaturas.' })],
   // Festivos / ausencias
-  [q=>/festivo|vacacion|ausencia|dia libre|cumpleanos|permiso/.test(q),
-   ()=>({ titulo:'📅 Festivos y ausencias',
-     html:'Sofía y Cristina usan los festivos de Canarias (con el de Gran Canaria, 8 de septiembre); el resto del equipo, los de Colombia. Los días libres y vacaciones se anotan en la pestaña <b>Ausencias</b> del Sheet (persona, desde, hasta, motivo): esos días no cuentan en Tiempos.'+
+  [q=>/festivo|vacacion|ausencia|dia libre|cumpleanos|permiso|dias (cuentan|habiles)|que dias cuenta/.test(q),
+   ()=>({ titulo:'📅 Festivos, vacaciones y días que cuentan',
+     html:'Los plazos cuentan <b>días hábiles</b>, con los festivos del lugar desde donde trabajas: quienes están en Canarias usan los de Canarias (con el de Gran Canaria, 8 de septiembre); el resto del equipo, los de Colombia. Lo que registres un fin de semana sí suma a tu producción.'+
+       '<div style="margin-top:6px"><b>Para pedir vacaciones:</b> usa el formato de solicitud de vacaciones (está en la biblioteca del <a class="pq-ir" href="'+PQ_PORTAL_URL+'#recursos" target="_blank" rel="noopener">portal de la Fábrica ↗</a>) y avisa a coordinación para pausarte en el dashboard. Los días libres y vacaciones se anotan en la pestaña <b>Ausencias</b> del Sheet (persona, desde, hasta, motivo): esos días no cuentan en Tiempos.</div>'+
        (AUSENCIAS.filter(x=>x.hasta>=_ymdL(new Date())).length?'<div style="margin-top:6px"><b>Próximas ausencias:</b>'+'<ul class="pq-ul">'+AUSENCIAS.filter(x=>x.hasta>=_ymdL(new Date())).map(x=>'<li>'+_pqEsc(x.persona)+' · '+_pqEsc(x.motivo||'')+' · '+_pqF(x.desde)+(x.hasta!==x.desde?' a '+_pqF(x.hasta):'')+'</li>').join('')+'</ul></div>':'') })],
   // Timers
   [q=>/timer|cronometro|pausar|es mio|recargar|ctrl/.test(q),
@@ -9644,19 +9813,33 @@ function _pqFuera(){
 async function pqResponder(texto){
   const q=_pqNorm(texto);
   if(q.length<3) return _pqFuera();
+  const fx=_pqFijaExacta(q); if(fx) return _pqFijaHTML(fx);
   for(const [prueba, resp] of _PQ_RESPUESTAS){
     try{ if(prueba(q)) return await resp(q); }catch(e){ console.log('[PREGÚNTAME] error:', e); }
   }
+  const fb=_pqFijaBuscar(q); if(fb) return _pqFijaHTML(fb);
   return _pqFuera();
 }
 function pqAbrir(){
   const p=document.getElementById('pq-panel'); if(!p) return;
   const abierto=p.style.display==='flex'; p.style.display=abierto?'none':'flex';
-  if(!abierto){ pqSugerencias(); const i=document.getElementById('pq-q'); if(i) i.focus(); }
+  if(!abierto) pqTab(_pqTabActual);
 }
 function pqSugerencias(){
   const el=document.getElementById('pq-sug'); if(!el) return;
-  el.innerHTML=_pqSecciones().map(([tit,ps])=>`<div class="pq-cat">${_pqEsc(tit)}</div>`+ps.map(s=>`<span class="pq-s" onclick="pqPreguntar(this.textContent)">${_pqEsc(s)}</span>`).join('')).join('');
+  // 4-dic-2026: cada sugerencia se despliega con su respuesta debajo, como los Tips (sin cambiar de pantalla).
+  el.innerHTML=_pqSecciones().map(([tit,ps])=>`<div class="pq-cat">${_pqEsc(tit)}</div>`+ps.map(s=>`<details class="tip-it pq-it"><summary>${_pqEsc(s)}</summary><div class="pq-desp"></div></details>`).join('')).join('');
+  el.querySelectorAll('details').forEach(d=>d.addEventListener('toggle',()=>{ if(d.open){ el.querySelectorAll('details[open]').forEach(o=>{ if(o!==d) o.open=false; }); pqDesplegar(d); } }));
+}
+// Respuesta de una sugerencia, dentro de su pestañita. Se calcula cada vez que se abre (datos al día).
+async function pqDesplegar(d){
+  const q=d.querySelector('summary').textContent, box=d.querySelector('.pq-desp');
+  box.innerHTML='<span class="pq-mut">Buscando…</span>';
+  let r; try{ r=await pqResponder(q); }catch(e){ r={ titulo:'Error', html:'No pude responder: '+_pqEsc(e.message||e) }; }
+  const tit = _pqNorm(r.titulo).replace(/^[^a-z0-9]+/,'')!==_pqNorm(q) ? `<div class="pq-tit" style="font-size:13px">${_pqEsc(r.titulo)}</div>` : '';
+  box.innerHTML=tit+`<div>${r.html}</div>`;
+  try{ sheetGuardar('Preguntas', ['ID','Fecha','Pregunta','Respuesta mostrada','Encontrada','Quien'],
+    ['pq'+Date.now()+Math.random().toString(36).slice(2,5), new Date().toISOString(), q, r.titulo+' (sugerencia)', r.fuera?'No':'Sí', localStorage.getItem('revisorNombre')||'']); }catch(e){}
 }
 // ── Errores de digitación y autocompletado (10-nov-2026, Juan Diego) ──
 // Vocabulario de la Fábrica: las palabras que entienden las respuestas + meses + nombres del equipo + palabras de las
@@ -9673,6 +9856,7 @@ function _pqVocab(){
   const st=STATE.asignaturas||[], firma=st.length;
   if(_pqVocab._f===firma && _pqVocab._v) return _pqVocab._v;
   const v=new Set([..._PQ_VOCAB_BASE, ..._PQ_MESES]);
+  _PQ_FIJAS.forEach(p=>_pqNorm(p.q+' '+p.kw).split(' ').forEach(w=>w.length>=4&&!/\d/.test(w)&&v.add(w)));
   [...UNIDADES_DISENO.map(id=>CELULA_CFG[id]?.label||id), ...VIDEO_PERSONAS].forEach(n=>_pqNorm(n).split(' ').forEach(w=>w.length>=3&&v.add(w)));
   st.forEach(a=>_pqNorm(a.nombre).split(' ').forEach(w=>w.length>=4&&v.add(w)));
   _pqVocab._f=firma; _pqVocab._v=v; return v;
@@ -9708,7 +9892,8 @@ function _pqCatalogo(){
   for(let i=0;i<4;i++){ const m=_PQ_MESES[(hoy.getMonth()+i)%12];
     out.push('¿Cuántas materias de '+m+' faltan por entregar?', '¿Cuáles materias de '+m+' se han entregado?', '¿Cuántas de '+m+' faltan por recibir de instruccional?'); }
   (STATE.asignaturas||[]).filter(a=>a.status!=='Completada').slice(0,300).forEach(a=>out.push('¿Cómo va '+a.nombre+'?'));
-  out.push('¿Qué festivos vienen?', '¿Cómo pauso un timer?', '¿Qué revisa el cierre de diseño?', '¿Qué es la calidad de entrada?');
+  out.push('¿Qué festivos vienen?', '¿Cómo pauso un timer?', '¿Qué revisa el cierre de diseño?', '¿Qué revisa el cierre de video?', '¿Qué es la calidad de entrada?');
+  _PQ_FIJAS.forEach(p=>out.push(p.q));
   return [...new Set(out)];
 }
 // Puntaje: cuántas palabras escritas aparecen (o casi) en la pregunta del catálogo; la última palabra cuenta como inicio.
@@ -9765,9 +9950,9 @@ async function pqPreguntar(t){
     if(par.length) extra=`<div class="pq-quiza">🤔 ¿Quizás quisiste decir…?<div style="margin-top:4px">${par.map(o=>`<span class="pq-s" onclick="pqPreguntar(this.textContent)">${_pqEsc(o)}</span>`).join('')}</div></div>`;
   }
   out.innerHTML=extra+`<div class="pq-card"><div class="pq-tit">${_pqEsc(r.titulo)}</div><div>${r.html}</div></div>`;
-  document.getElementById('pq-sug').style.display = r.fuera ? '' : 'none';
-  document.getElementById('pq-mas').style.display = r.fuera ? 'none' : '';
-  const body=document.querySelector('#pq-panel .pq-body'); if(body) body.scrollTop=0;
+  document.getElementById('pq-sug').style.display = '';   // 4-dic-2026: las sugerencias siguen a la vista
+  document.getElementById('pq-mas').style.display = '';
+  const body=document.getElementById('pq-tab-pq'); if(body) body.scrollTop=0;
   try{ sheetGuardar('Preguntas', ['ID','Fecha','Pregunta','Respuesta mostrada','Encontrada','Quien'],
     ['pq'+Date.now()+Math.random().toString(36).slice(2,5), new Date().toISOString(), texto, r.titulo+(corregida?' (corregida: '+corregida+')':''), r.fuera?'No':'Sí', localStorage.getItem('revisorNombre')||'']); }catch(e){}
 }
@@ -9777,7 +9962,7 @@ function pqVerSugerencias(){
   const inp=document.getElementById('pq-q'); if(inp){ inp.value=''; inp.focus(); }
   pqSugerencias();
   document.getElementById('pq-sug').style.display=''; document.getElementById('pq-mas').style.display='none';
-  const body=document.querySelector('#pq-panel .pq-body'); if(body) body.scrollTop=0;
+  const body=document.getElementById('pq-tab-pq'); if(body) body.scrollTop=0;
 }
 
 </script>
