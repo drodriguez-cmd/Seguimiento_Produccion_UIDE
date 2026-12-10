@@ -1020,7 +1020,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026120405;
+const DASHBOARD_VERSION = 2026121001;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -1263,8 +1263,8 @@ function estadoLanzamiento(a){
   const cd=frenteFaltaCierre(a,false), cv=frenteFaltaCierre(a,true);
   if(dOk && vOk) return { txt:'📋 En cierre', c:'#b45309', bg:'rgba(234,179,8,.16)', sub:[cd?'falta cierre diseño':'', cv?'falta cierre video':''].filter(Boolean).join(' · ') };
   if(dOk) return { txt:'✅🎨 Diseño listo · falta video', c:'#7c3aed', bg:'rgba(124,58,237,.1)', sub:'video '+vh+'/6' };
-  if(vOk) return { txt:'✅🎬 Video listo · falta diseño', c:'#7c3aed', bg:'rgba(124,58,237,.1)', sub:'diseño '+disenoHechosAsig(a)+'/12' };
-  return { txt:'En producción', c:'#d97706', bg:'rgba(217,119,6,.1)', sub:'diseño '+disenoHechosAsig(a)+'/12 · video '+vh+'/6' };
+  if(vOk) return { txt:'✅🎬 Video listo · falta diseño', c:'#7c3aed', bg:'rgba(124,58,237,.1)', sub:'diseño '+disenoHechosAsig(a)+'/'+totalDisenoAsig(a) };
+  return { txt:'En producción', c:'#d97706', bg:'rgba(217,119,6,.1)', sub:'diseño '+disenoHechosAsig(a)+'/'+totalDisenoAsig(a)+' · video '+vh+'/6' };
 }
 // Mes elegido en Próximos lanzamientos (10-nov-2026, Juan Diego): los cuadros de cada mes se pueden clickear y la
 // lista de abajo muestra solo ese mes (primero lo que falta, luego lo ya entregado). Por defecto, el mes del
@@ -1302,7 +1302,7 @@ function pronosticoMeses(conFecha, meses, hoy, recibir){
     const mesesR = Object.keys(R).filter(k=>k<=m && R[k].n>0);
     const nR = mesesR.reduce((s,k)=>s+R[k].n,0), nRmes = (R[m]&&R[m].n)||0;
     if(!delMes.length && !nRmes) return;
-    const fd = hasta.reduce((s,a)=>s+(ENTREGABLES_POR_MATERIA.diseno-disenoHechosAsig(a)),0) + nR*ENTREGABLES_POR_MATERIA.diseno;
+    const fd = hasta.reduce((s,a)=>s+(totalDisenoAsig(a)-disenoHechosAsig(a)),0) + nR*ENTREGABLES_POR_MATERIA.diseno;
     const fv = hasta.reduce((s,a)=>s+(ENTREGABLES_POR_MATERIA.video-videoHechosAsig(a)),0) + nR*ENTREGABLES_POR_MATERIA.video;
     const d = _fechaAlRitmo(hoy, fd, rit.diseno), v = _fechaAlRitmo(hoy, fv, rit.video);
     let fin = (d===null||v===null) ? null : (d>v?d:v);
@@ -1588,7 +1588,7 @@ function renderCelulasDir(){
     const avCierre = cierre ? avanceCierreFrente(cierre,false) : null;
     const esperandoVideo = todas.filter(a=>a.celula===id && a.status==='En producción' && disenoCompletoAsig(a) && !videoCompletoAsig(a) && !enCierre.includes(a));
     const dHechos = asigActiva ? disenoHechosAsig(asigActiva) : 0;
-    const pct = asigActiva ? Math.round(dHechos/12*100) : cierre ? avCierre.pct : 0;
+    const pct = asigActiva ? Math.round(dHechos/totalDisenoAsig(asigActiva)*100) : cierre ? avCierre.pct : 0;
     const asigBarra = asigActiva || cierre;
     const _aDias = asigActiva || cierre || null;
     const _filaD = _aDias ? _filasTD.find(f=>f.asigId===_aDias.id && _mismaPersonaAus(f.persona, cfg.label)) : null;
@@ -1641,7 +1641,7 @@ function renderCelulasDir(){
         <div style="height:5px;background:var(--border);border-radius:3px;overflow:hidden;margin-bottom:4px">
           <div style="height:100%;width:${pct}%;background:${barColor};border-radius:3px;transition:width .4s"></div>
         </div>
-        <div style="font-size:11px;font-weight:600;color:${barColor};text-align:right">${cierre ? 'cierre '+avCierre.hechos+'/'+avCierre.total : asigActiva ? 'diseño '+dHechos+'/12' : '0%'}</div>
+        <div style="font-size:11px;font-weight:600;color:${barColor};text-align:right">${cierre ? 'cierre '+avCierre.hechos+'/'+avCierre.total : asigActiva ? 'diseño '+dHechos+'/'+totalDisenoAsig(asigActiva) : '0%'}</div>
         ${asigBarra ? `<div style="font-size:10px;color:var(--muted);text-align:right" title="Avance de toda la materia: diseño y video juntos">total asignatura ${progAsigVista(asigBarra)}%</div>` : ''}
       </div>
       ${_colDias(dias, diasVencida, 'Tiempo transcurrido de su diseño en días hábiles (igual que en la pestaña Tiempos)')}
@@ -2131,7 +2131,7 @@ function _frenteEntregablesListos(a, esVideo){ return esVideo ? videoCompletoAsi
 function faltaCierreFrente(a, esVideo){
   const f=[], rv=_revDe(a);
   if(!esVideo && !bannerHechoAsig(a)) f.push('Hacer el banner (timer “Creación de banner”)');
-  REVISION_ITEMS.forEach(([k,lbl])=>{ if(REVISION_ITEMS_FRENTE[esVideo?'video':'diseno'].includes(k) && !(rv[k] && rv[k].ok)) f.push('Marcar en la revisión: “'+lbl+'”'); });
+  REVISION_ITEMS.forEach(([k,lbl])=>{ if(REVISION_ITEMS_FRENTE[esVideo?'video':'diseno'].includes(k) && !(rv[k] && rv[k].ok)) f.push('Marcar en la revisión: “'+revLabel(a,k,lbl)+'”'); });
   if(_timerAbiertoFrente(a, esVideo)) f.push('Cerrar el timer que sigue abierto en esta asignatura');
   return f;
 }
@@ -2183,7 +2183,7 @@ function recordarCierreSiToca(asigId, persona, rol){
     const pila=String(quien||'').trim().split(/\s+/)[0], yo=_soyYo(quien);
     document.getElementById('modal-cierre-tit').textContent = (esVideo?'¡Videos completos':'¡Diseño completo')+(pila?', '+pila:'')+'!';
     document.getElementById('modal-cierre-txt').innerHTML =
-      (yo?'Terminaste':'Terminó')+' '+(esVideo?'los <b>6 videos</b>':'los <b>12 entregables de diseño</b>')+' de <b>'+esc(a.nombre)+'</b>. ¡Excelente trabajo! ✨'+
+      (yo?'Terminaste':'Terminó')+' '+(esVideo?'los <b>6 videos</b>':'los <b>'+totalDisenoAsig(a)+' entregables de diseño</b>')+' de <b>'+esc(a.nombre)+'</b>. ¡Excelente trabajo! ✨'+
       '<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:rgba(234,179,8,.12)">👉 <b>Último paso:</b> en '+(yo?'tu':'su')+' <b>'+(esVideo?'Cierre Video':'Cierre Diseño')+'</b>, revisa que cada entregable cumpla los estándares de calidad, no tenga errores y esté en su carpeta.'+
         (()=>{ const c=avanceCierreFrente(a, esVideo); return '<div style="display:flex;align-items:center;gap:8px;margin-top:9px"><span style="font-size:11.5px;font-weight:600;color:#a16207;white-space:nowrap">📋 '+(esVideo?'Cierre Video':'Cierre Diseño')+'</span><div style="flex:1;height:6px;background:rgba(0,0,0,.08);border-radius:4px;overflow:hidden"><div style="height:100%;width:'+c.pct+'%;background:#ca8a04"></div></div><b style="font-size:12px;color:#a16207">'+c.hechos+'/'+c.total+'</b></div>'; })()+
       '</div>'+
@@ -2327,7 +2327,7 @@ const _AV_CLASE = { u1:'Clase 1', u2:'Clase 2', u3:'Clase 3' };
 function _avNombre(unitKey, assetKey){ return (_AV_NOMBRE[assetKey]||assetKey) + (_AV_CLASE[unitKey] ? ' · '+_AV_CLASE[unitKey] : ''); }
 function _avFaltan(a, esVideo){
   if(esVideo) return ['video_intro','video_profesor','geniallys_rda','video_c1','video_c2','video_c3'].filter(k=>!a?.assets?.global?.[k]).map(k=>_avNombre('global',k));
-  const out=[]; ['u1','u2','u3'].forEach(u=>['html','genially','infografia','imagenes'].forEach(k=>{ if(!a?.assets?.[u]?.[k]) out.push((_AV_NOMBRE[k]||k)+' C'+u.slice(1)); })); return out;
+  const out=[]; ['u1','u2','u3'].forEach(u=>clavesDisenoAsig(a).forEach(k=>{ if(!a?.assets?.[u]?.[k]) out.push((_AV_NOMBRE[k]||k)+' C'+u.slice(1)); })); return out;
 }
 // ══ RECORDATORIO AMIGABLE DE PLAZO VENCIDO (12-nov-2026, Juan Diego) ══
 // Debajo de "Timers en vivo" sale un recordatorio SOLO para la persona que produce la materia (diseño o video) cuyo
@@ -2366,7 +2366,7 @@ function renderRecordatorioPlazo(forzar){
     const dia=d=>{ const x=new Date(d); return ['dom','lun','mar','mié','jue','vie','sáb'][x.getDay()]+' '+x.getDate()+'/'+(x.getMonth()+1); };
     const item=(f,extra)=>{
       const a=STATE.asignaturas.find(z=>z.id===f.asigId);
-      const av = a ? (f.esVideo ? videoHechosAsig(a)+'/6 videos' : disenoHechosAsig(a)+'/12 entregables') : '';
+      const av = a ? (f.esVideo ? videoHechosAsig(a)+'/6 videos' : disenoHechosAsig(a)+'/'+totalDisenoAsig(a)+' entregables') : '';
       return '<div style="margin-top:6px">• <b>'+_cEsc(f.asigNombre)+'</b><br><span style="opacity:.85">'+(extra||('Plazo: '+dia(f.fechaEsperada||f.feEspera)))+(av?' · llevas '+av:'')+(f.faltaCierre?' · solo falta tu cierre':'')+'</span></div>';
     };
     const items=filas.slice(0,3).map(f=>item(f)).join('');
@@ -2420,7 +2420,7 @@ function mostrarAvanceTimer(sesion, a, marcoNuevo, hayOtraVentana){
     const map=_mapaEntregable(sesion.tarea, sesion.unidad, sesion.inicio); if(!map) return false;
     const _variasInf = _mapasEntregable(sesion.tarea, sesion.unidad, sesion.inicio).length>1;
     const esVideo = map.unitKey==='global';
-    const total = esVideo ? ENTREGABLES_POR_MATERIA.video : ENTREGABLES_POR_MATERIA.diseno;
+    const total = esVideo ? ENTREGABLES_POR_MATERIA.video : totalDisenoAsig(a);
     const hechos = esVideo ? videoHechosAsig(a) : disenoHechosAsig(a);
     const faltan = _avFaltan(a, esVideo);
     const persona = sesion.persona||'', pila = persona.trim().split(/\s+/)[0] || '';
@@ -2549,7 +2549,7 @@ function _revisionFrenteHTML(a, frente){
       ${REVISION_ITEMS.filter(([k])=>it.includes(k)).map(([k,lbl])=>{ const r=rv[k]||{}; const ok=!!r.ok;
         return `<div class="asset-chk${ok?' done':''}" onclick="event.stopPropagation();toggleRevision('${a.id}','${k}',this)">
           <input type="checkbox" ${ok?'checked':''} style="pointer-events:none">
-          <span>${lbl}<div class="rev-info" style="font-size:10px;color:var(--ok)">${ok?('✓ '+(r.revisor||'')+' · '+fmtFecha(r.fecha)+(r.heredado?' (marcado antes en el punto único de video)':'')):''}</div></span>
+          <span>${revLabel(a,k,lbl)}<div class="rev-info" style="font-size:10px;color:var(--ok)">${ok?('✓ '+(r.revisor||'')+' · '+fmtFecha(r.fecha)+(r.heredado?' (marcado antes en el punto único de video)':'')):''}</div></span>
         </div>`; }).join('')}
     </div>`;
 }
@@ -3588,7 +3588,7 @@ function progAsig(a){
   let total=0,done=0;
   ['u1','u2','u3'].forEach(u=>{
     if(!a.assets[u]) return;
-    ['html','genially','infografia','imagenes'].forEach(k=>{ total++; if(a.assets[u][k])done++; });
+    clavesDisenoAsig(a).forEach(k=>{ total++; if(a.assets[u][k])done++; });
   });
   if(a.assets.global){
     ['video_intro','video_profesor','geniallys_rda','video_c1','video_c2','video_c3'].forEach(k=>{ total++; if(a.assets.global[k])done++; });
@@ -3621,11 +3621,35 @@ function progAsigVista(a){
 // ¿Ya terminó el frente de DISEÑO de esta asignatura? (independiente de si video ya terminó o no)
 // Avance por frente (6-nov-2026, Juan Diego): diseño = 12 entregables (4 por clase); video = 6 videos globales.
 // progAsig (18 en total) mezcla los dos: no sirve para decir cuánto lleva UNA persona.
-function disenoHechosAsig(a){ let n=0; ['u1','u2','u3'].forEach(u=>['html','genially','infografia','imagenes'].forEach(k=>{ if(a?.assets?.[u]?.[k]) n++; })); return n; }
+// ══ METODOLOGÍA 2027 SIN GENIALLY (10-dic-2026, Juan Diego) ══
+// En la 2027 los interactivos van dentro del HTML: diseño ya no hace Genially. Se adopta por persona:
+//  · Sofía, Fabián y Gabriel: desde la materia en la que están ahora (10-dic).
+//  · Juliana Zarate, Melissa, David y Alejandra Gonzales: desde su SIGUIENTE materia (la actual sigue con Genially).
+// Una materia 2027 tiene 9 entregables de diseño (HTML, infografía e imágenes × 3 clases); no tiene timers de Genially
+// y en su cierre el punto de Genially pasa a ser el de los interactivos del HTML. Lo completado antes del 10-dic no cambia.
+// Para sumar a alguien: agregar su ID de diseño a METODO_2027.personas.
+const METODO_2027 = {
+  desde: Date.parse('2026-12-10T13:30:00-05:00'),   // lo completado antes de este momento sigue como 2026
+  personas: ['Sofia','FabianP','GabrielV','Juliana','Melissa','David','Alejandra'],
+  // Las materias en curso que terminan con la metodología 2026 (con Genially)
+  siguenCon2026: ['id1794587834944gdbi' /* Otras energías renovables · Alejandra Gonzales */, 'id1794913838406lf53' /* Gobernanza de los Destinos Turísticos · Melissa */,
+                  'id1795002098089dhr7' /* Medicina del Trabajo · Juliana Zarate */, 'id17944823684876lcd' /* Didáctica de Lengua y Literatura · David */]
+};
+function es2027(a){
+  if(!a || a.tipo!=='celula' || !METODO_2027.personas.includes(a.celula) || METODO_2027.siguenCon2026.includes(a.id)) return false;
+  if(a.status==='Completada'){ const fc=Date.parse(a.fechaCompletado||''); if(!isNaN(fc) && fc<METODO_2027.desde) return false; }
+  return true;
+}
+const TAREAS_GENIALLY_DISENO = ['Creación de Guión Genially','Genially','Revisión Geniallys'];
+function clavesDisenoAsig(a){ return es2027(a) ? ['html','infografia','imagenes'] : ['html','genially','infografia','imagenes']; }
+function totalDisenoAsig(a){ return clavesDisenoAsig(a).length*3; }
+function tareasParaAsig(a, lista){ return es2027(a) ? (lista||[]).filter(t=>!TAREAS_GENIALLY_DISENO.includes(t)) : (lista||[]); }
+function revLabel(a, k, lbl){ return (k==='genially' && es2027(a)) ? 'Los interactivos de cada HTML funcionan y corresponden a la materia y al tema' : lbl; }
+function disenoHechosAsig(a){ let n=0; const K=clavesDisenoAsig(a); ['u1','u2','u3'].forEach(u=>K.forEach(k=>{ if(a?.assets?.[u]?.[k]) n++; })); return n; }
 function videoHechosAsig(a){ return ['video_intro','video_profesor','geniallys_rda','video_c1','video_c2','video_c3'].filter(k=>a?.assets?.global?.[k]).length; }
 function disenoCompletoAsig(a){
   if(!a?.assets) return false;
-  const keys=['html','genially','infografia','imagenes'];
+  const keys=clavesDisenoAsig(a);
   return ['u1','u2','u3'].every(u=> a.assets[u] && keys.every(k=>a.assets[u][k]));
 }
 // ¿Ya terminó el frente de VIDEO de esta asignatura? (independiente de si diseño ya terminó o no)
@@ -4461,7 +4485,8 @@ function updateTareaOptsCelula(){
   const tareas = rolCelula==='video_celula' ? TAREAS_CELULA.video :
                  rolCelula==='lider' ? TAREAS_CELULA.lider :
                  rolCelula==='diseno' ? TAREAS_CELULA.diseno : [];
-  tareas.forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=t; tt.appendChild(o); });
+  const _asigT = STATE.asignaturas.find(x=>x.id===document.getElementById('t-asig').value);
+  tareasParaAsig(_asigT, tareas).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=t; tt.appendChild(o); });
   onTareaTimerChange();
 }
 
@@ -4523,7 +4548,8 @@ function updateTareaOpts(){
   const rol=document.getElementById('t-rol').value;
   const tt=document.getElementById('t-tarea');
   tt.innerHTML='<option value="">Seleccionar tarea...</option>';
-  (TAREAS_ROL[rol]||[]).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=t; tt.appendChild(o); });
+  const _asigT = STATE.asignaturas.find(x=>x.id===document.getElementById('t-asig').value);
+  tareasParaAsig(_asigT, TAREAS_ROL[rol]).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=t; tt.appendChild(o); });
   toggleClaseVisibility('t-tarea','t-unidad');
 }
 // ── Funciones de célula integradas en asignatura ──
@@ -4618,7 +4644,9 @@ function estadoCelula(celulaId){
   // antes se usaba pct, que mezcla diseño y video, y alguien con 7/12 de diseño podía no recibir la siguiente
   // mientras otra persona con 6/12 sí (porque su video iba más adelantado).
   const hechosD = activa ? disenoHechosAsig(activa) : 0;
-  return { estado: ocupada ? 'ocupada' : 'libre', activa, reserva, tieneReserva: !!reserva, pct, hechosD, asig: activa };
+  // 10-dic-2026: en una materia 2027 (9 entregables) se pre-asigna con 5, la misma proporción que 7 de 12
+  const umbralD = activa && es2027(activa) ? 5 : PRE_ASIGN_ENTREGABLES;
+  return { estado: ocupada ? 'ocupada' : 'libre', activa, reserva, tieneReserva: !!reserva, pct, hechosD, umbralD, asig: activa };
 }
 
 function evaluarCargaCelulas(){
@@ -4716,7 +4744,7 @@ function encontrarCelulaDisponible(excluir=[]){
   // 2. Todas ocupadas → pre-asignar a la MÁS ADELANTADA que NO tenga ya reserva
   //    (y que haya pasado el umbral). Así nunca se le encima una segunda reserva.
   const candidatas = entries
-    .filter(([id,c])=> c.estado==='ocupada' && c.activa && !c.tieneReserva && c.hechosD>=PRE_ASIGN_ENTREGABLES)
+    .filter(([id,c])=> c.estado==='ocupada' && c.activa && !c.tieneReserva && c.hechosD>=(c.umbralD||PRE_ASIGN_ENTREGABLES))
     .sort((a,b)=> (b[1].hechosD - a[1].hechosD) || (b[1].pct - a[1].pct)); // la más adelantada en diseño primero
   if(candidatas.length > 0) return { celulaId: candidatas[0][0], tipo: 'preasignacion' };
 
@@ -4880,7 +4908,7 @@ function compararVideo(a,b){
 function _tagDisenoV(a){
   const e=_etapaDisenoV(a);
   if(e===0) return ' <span style="color:#16a34a;font-weight:600">(🎨 diseño listo)</span>';
-  if(e===1) return ' <span style="color:#a855f7">(🎨 diseño '+disenoHechosAsig(a)+'/12)</span>';
+  if(e===1) return ' <span style="color:#a855f7">(🎨 diseño '+disenoHechosAsig(a)+'/'+totalDisenoAsig(a)+')</span>';
   return '';
 }
 // ═══ DISEÑO PRIORIZA LO QUE YA TIENE VIDEO (11-nov-2026, Juan Diego) ═══
@@ -5753,7 +5781,7 @@ function verificarAutoCompletado(asigId){
   } else {
     // Estándar: todos los assets deben estar marcados
     const u = ['u1','u2','u3'];
-    const keys = ['html','genially','infografia','imagenes'];
+    const keys = clavesDisenoAsig(asig);
     const globalKeys = ['video_intro','video_profesor','geniallys_rda','video_c1','video_c2','video_c3'];
     completa = u.every(unit=> keys.every(k=> asig.assets[unit][k])) &&
                globalKeys.every(k=> asig.assets.global[k]);
@@ -6165,7 +6193,8 @@ function updateManualTareas(){
   const rol=document.getElementById('m-rol').value;
   const tt=document.getElementById('m-tarea');
   tt.innerHTML='<option value="">Seleccionar tarea...</option>';
-  (TAREAS_ROL[rol]||[]).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=t; tt.appendChild(o); });
+  const _asigM = STATE.asignaturas.find(x=>x.id===(document.getElementById('m-asig')||{}).value);
+  tareasParaAsig(_asigM, TAREAS_ROL[rol]).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=t; tt.appendChild(o); });
   toggleClaseVisibility('m-tarea','m-unidad');
 }
 
@@ -6490,6 +6519,7 @@ function renderDashboard(){
     entEl.innerHTML=entTypes.map(et=>{
       let done=0,total=0;
       STATE.asignaturas.forEach(a=>{
+        if(et.label==='Genially' && es2027(a)) return;   // materias 2027: sin Genially de diseño
         et.keys.forEach(({u,k})=>{ total++; if(a.assets[u]?.[k]) done++; });
       });
       const pct=total>0?Math.round(done/total*100):0;
@@ -6547,7 +6577,7 @@ function filtrarCelulaAsig(v){ _asigCelula=v||'all'; renderAsignaturas(); }
 function _asigElegirPersona(v){ _asigCelula=v||'all'; renderAsignaturas(); const l=document.getElementById('asig-list'); if(l) l.scrollTop=0; }
 // Bloque de un frente en el encabezado de la asignatura: quién, n/12 (o n/6) con barra y desde cuándo.
 function _asigFrenteHTML(a, esVideo, inf){
-  const total = esVideo ? 6 : 12, hechos = esVideo ? videoHechosAsig(a) : disenoHechosAsig(a);
+  const total = esVideo ? 6 : totalDisenoAsig(a), hechos = esVideo ? videoHechosAsig(a) : disenoHechosAsig(a);
   const quien = esVideo ? (a.videoPersona||'') : (a.celula ? (CELULA_CFG[a.celula]?.label||a.celula) : '');
   const pct = Math.round(hechos/total*100);
   const col = '#6b7280';   // 12-nov-2026: un solo tono; verde solo cuando está listo
@@ -6702,7 +6732,7 @@ function renderAsignaturas(filtro){
       const minsClase=STATE.sesiones.filter(s=>(s.asigId===a.id)&&(s.unidad===key||s.unidad===claseKey||s.unidad==='C'+(key.replace('u','')))).reduce((acc,s)=>acc+s.mins,0);
       const horasLabel=minsClase>0?`<span style="font-size:11px;color:var(--video);margin-left:8px;font-weight:600">${minsToHoras(minsClase)} registradas</span>`:'';
       return `<div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:8px;display:flex;align-items:center">Entregables ${key.toUpperCase().replace('U','Clase ')}${horasLabel}</div>`+
-      ASSETS_POR_UNIDAD.map(asset=>{
+      ASSETS_POR_UNIDAD.filter(asset=>!(asset==='Genially' && es2027(a))).map(asset=>{
         const k=asset.toLowerCase().replace('í','i').replace('á','a').replace('ó','o');
         const done=ap[k===''?asset.toLowerCase():k]||false;
         const fechaMarcado=a.assetDates&&a.assetDates[key+'_'+k]?
@@ -7593,7 +7623,7 @@ function toggleTareaCelula(asigId, rol, tarea){
 }
 
 function abrirCelulaTimer(asigId, rol){
-  const tareas = TAREAS_CELULA[rol]||[];
+  const tareas = tareasParaAsig(STATE.asignaturas.find(x=>x.id===asigId), TAREAS_CELULA[rol]||[]);
   const sel = document.getElementById('ct-tarea');
   sel.innerHTML = tareas.map(t=>`<option value="${t}">${t}</option>`).join('');
   document.getElementById('ct-asigid').value = asigId;
@@ -8236,7 +8266,7 @@ function _cPuntual(r){
 // 13-nov-2026 (Juan Diego): debajo del estado, cómo va CADA frente (diseño y video) con su persona:
 // listo / listo · falta cierre / en producción n/12 (n/6) / por iniciar / en cola.
 function _cFrenteTxt(a, esVideo){
-  const tot = esVideo?6:12, n = esVideo?videoHechosAsig(a):disenoHechosAsig(a);
+  const tot = esVideo?6:totalDisenoAsig(a), n = esVideo?videoHechosAsig(a):disenoHechosAsig(a);
   const quien = esVideo ? (a.videoPersona||'') : (a.celula?(CELULA_CFG[a.celula]?.label||a.celula):'');
   let t, col;
   if(n>=tot){ const fc=frenteFaltaCierre(a,esVideo); t = fc?'listo · falta su cierre':'listo'; col = fc?'#b45309':'#15803d'; }
@@ -8409,7 +8439,7 @@ function _opFrac(a, esVideo){
   if(!a || !a.assets) return 0;
   let total=0, done=0;
   if(!esVideo){
-    ['u1','u2','u3'].forEach(u=>['html','genially','infografia','imagenes'].forEach(k=>{ total++; if(a.assets[u] && a.assets[u][k]) done++; }));
+    ['u1','u2','u3'].forEach(u=>clavesDisenoAsig(a).forEach(k=>{ total++; if(a.assets[u] && a.assets[u][k]) done++; }));
   } else {
     ['video_intro','video_profesor','geniallys_rda','video_c1','video_c2','video_c3'].forEach(k=>{ total++; if(a.assets.global && a.assets.global[k]) done++; });
   }
@@ -9745,7 +9775,7 @@ const _PQ_RESPUESTAS = [
        .map(x=>{
          const activa=celulaActiva(x.id);
          let a=null; try{ a=siguienteDePersona(x.id, esV); }catch(e){}
-         const av = a ? (esV ? videoHechosAsig(a)+'/6 videos' : disenoHechosAsig(a)+'/12 entregables') : '';
+         const av = a ? (esV ? videoHechosAsig(a)+'/6 videos' : disenoHechosAsig(a)+'/'+totalDisenoAsig(a)+' entregables') : '';
          const emp = a ? infoFrente(a, esV).iniciado : false;
          const otra = !esV ? STATE.asignaturas.find(z=>z.celula===x.id && z!==a && z.status==='En espera' && !disenoCompletoAsig(z)) : null;
          return '<li><b>'+_pqEsc(x.nombre)+'</b>'+(!activa?' <span class="pq-mut">· ⏸ en pausa</span>':'')+': '+
@@ -9762,7 +9792,7 @@ const _PQ_RESPUESTAS = [
      const dis=a.celula?(CELULA_CFG[a.celula]?.label||a.celula):'sin asignar', vid=a.videoPersona||'sin asignar';
      return { titulo:a.nombre,
        html:'<div><b>Estado:</b> '+_pqEsc(_pqEstadoTxt(a))+'</div><div><b>Programa:</b> '+_pqEsc(a.prog||'—')+'</div>'+
-         '<div><b>Lanzamiento:</b> '+_pqF(a.fechaLimite)+'</div><div><b>Diseño:</b> '+_pqEsc(dis)+' · '+disenoHechosAsig(a)+'/12 entregables</div>'+
+         '<div><b>Lanzamiento:</b> '+_pqF(a.fechaLimite)+'</div><div><b>Diseño:</b> '+_pqEsc(dis)+' · '+disenoHechosAsig(a)+'/'+totalDisenoAsig(a)+' entregables</div>'+
          '<div><b>Video:</b> '+_pqEsc(vid)+' · '+videoHechosAsig(a)+'/6 videos</div><div><b>Avance total:</b> '+progAsigVista(a)+' %</div>'+
          (a.status==='Completada'&&a.fechaCompletado?'<div><b>Entregada:</b> '+_pqF(_ymdL(new Date(a.fechaCompletado)))+'</div>':'')+
          '<div class="pq-mut">Más detalle en la pestaña Asignaturas (búscala por nombre).</div>' };
