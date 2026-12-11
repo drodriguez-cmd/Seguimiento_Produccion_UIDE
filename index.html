@@ -272,7 +272,8 @@ textarea{resize:vertical;min-height:70px}
 .asig-resumen-body{padding:12px 20px 4px;border-bottom:1px solid var(--border)}
 .asig-general{padding:14px 20px 8px}
 .cx-box{margin:0 0 14px}
-.cx-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cx-grid{display:grid;grid-template-columns:1.7fr 1fr;gap:12px}
+.cx-opc{font-size:11px;color:var(--muted);margin-left:8px;font-style:italic}
 @media (max-width:900px){.cx-grid{grid-template-columns:1fr}}
 .cx-col{border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:var(--bg2)}
 .cx-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -283,6 +284,7 @@ textarea{resize:vertical;min-height:70px}
 .cx-lista li{font-size:11px;color:var(--muted)}
 .cx-fila{display:flex;gap:6px;align-items:center}
 .cx-fila input{flex:1;min-width:0}
+.cx-lista .cx-fila input.cx-link{flex:0.8;font-size:12px;color:#2563eb}
 .cx-cp{flex:none;font:inherit;font-size:10.5px;font-weight:600;color:var(--muted);background:var(--bg3);border:1px solid var(--border);padding:3px 9px;border-radius:99px;cursor:pointer;white-space:nowrap}
 .cx-cp:hover{color:#be123c;border-color:#f5a9c1;background:#fde7ef}
 .cx-cp.ok{color:#15803d;border-color:#86efac;background:#f0fdf4}
@@ -1025,7 +1027,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026121102;
+const DASHBOARD_VERSION = 2026121201;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -2940,7 +2942,7 @@ let _ausenciasPintadas = false;
 // Cada diseñador anota, al abrir cada clase en Asignaturas, cuántos subtemas y anexos tiene. Con eso se sabe qué materias
 // son más pesadas y cuánto tardan de verdad (luego se podrá ajustar el plazo a su tamaño). Pestaña "Complejidad" del Sheet:
 // ID (= ID asignatura|clase) | ID Asignatura | Asignatura | Clase | Subtemas | Anexos | Persona | Fecha.
-const ENC_COMPLEJIDAD = ['ID','ID Asignatura','Asignatura','Clase','Subtemas','Anexos','Persona','Fecha','Nombres subtemas','Nombres anexos'];
+const ENC_COMPLEJIDAD = ['ID','ID Asignatura','Asignatura','Clase','Subtemas','Anexos','Persona','Fecha','Nombres subtemas','Nombres anexos','Links subtemas'];  // 12-dic-2026: + link de Canvas de cada subtema (columna K)
 let COMPLEJIDAD = {};   // { asigId: { u1:{s, a}, u2:{…}, u3:{…} } }
 try{ const g=JSON.parse(localStorage.getItem('complejidadCache')||'{}'); if(g && typeof g==='object') COMPLEJIDAD=g; }catch(e){}
 let _complejidadPintada = false;
@@ -2953,7 +2955,7 @@ async function cargarComplejidad(){
     const id=String(f[1]||'').trim(), cl=String(f[3]||'').trim().toUpperCase().replace('C','u');
     if(!id || !/^u[123]$/.test(cl)) return;
     const lista=v=>String(v??'').split('\n').map(x=>x.trim());
-    (nuevo[id]=nuevo[id]||{})[cl]={ s:num(f[4]), a:num(f[5]), ns:lista(f[8]), na:lista(f[9]) };
+    (nuevo[id]=nuevo[id]||{})[cl]={ s:num(f[4]), a:num(f[5]), ns:lista(f[8]), na:lista(f[9]), ls:lista(f[10]) };
   });
   // Lo escrito en este navegador y aún no confirmado por el Sheet no se pierde
   Object.entries(COMPLEJIDAD).forEach(([id,c])=>Object.entries(c||{}).forEach(([cl,x])=>{ if(x && x.pend){ (nuevo[id]=nuevo[id]||{})[cl]=x; } }));
@@ -2975,7 +2977,7 @@ async function _cxEscribir(asigId, clase){
   const limpio=l=>l.map(t=>String(t||'').replace(/\s*\n\s*/g,' ').trim()).join('\n');
   await sheetActualizar('Complejidad', ENC_COMPLEJIDAD,
     [asigId+'|'+clase, asigId, a.nombre, clase.replace('u','C'), x.s, x.a, quien, new Date().toLocaleString('es-CO'),
-     limpio(_cxNombres(x,'ns',x.s)), limpio(_cxNombres(x,'na',x.a))]);
+     limpio(_cxNombres(x,'ns',x.s)), limpio(_cxNombres(x,'na',x.a)), limpio(_cxNombres(x,'ls',x.s))]);
   delete x.pend;
   try{ localStorage.setItem('complejidadCache', JSON.stringify(COMPLEJIDAD)); }catch(e){}
   const ok=document.getElementById('cx-ok-'+asigId+'-'+clase); if(ok){ ok.textContent='✓ Guardado'; clearTimeout(ok._t); ok._t=setTimeout(()=>{ ok.textContent=''; }, 2500); }
@@ -3008,15 +3010,18 @@ function guardarNombreCx(asigId, clase, k, i, valor, inmediato){
 function complejidadClaseHTML(a, clase){
   const x=complejidadDe(a.id)[clase]||{s:'',a:''};
   const col=(campo,k,titulo,ej)=>{
-    const n=x[campo]===''?0:Number(x[campo]), nombres=_cxNombres(x,k,n), faltan=nombres.filter(t=>!t).length;
+    const n=x[campo]===''?0:Number(x[campo]), nombres=_cxNombres(x,k,n), faltan=nombres.filter(t=>!t).length, links=_cxNombres(x,'ls',n), sub=(k==='ns');
     return `<div class="cx-col">
       <div class="cx-head"><span class="cx-tit">${titulo}</span>
         <input type="number" min="0" max="40" inputmode="numeric" value="${x[campo]===''?'':x[campo]}" placeholder="#" aria-label="Cuántos ${titulo.toLowerCase()}"
           onclick="event.stopPropagation()" onchange="guardarComplejidad('${a.id}','${clase}','${campo}',this.value,this)" class="cx-num">
-        ${x[campo]===''?'<span class="cx-hint">¿Cuántos tiene esta clase?</span>':n===0?'<span class="cx-hint" style="color:var(--muted)">Ninguno</span>':faltan?`<span class="cx-hint">Falta${faltan===1?'':'n'} ${faltan} nombre${faltan===1?'':'s'}</span>`:'<span class="cx-hint" style="color:var(--ok)">✓ Completo</span>'}
+        ${x[campo]===''?'<span class="cx-hint">¿Cuántos tiene esta clase?</span>':n===0?'<span class="cx-hint" style="color:var(--muted)">Ninguno</span>':`<span class="cx-hint" style="color:var(--ok)">✓ Registrado</span><span class="cx-opc">${sub?'Nombres y links opcionales':'Nombres opcionales'}${faltan<n?` · ${n-faltan} de ${n} anotados`:''}</span>`}
       </div>
       ${n?`<ol class="cx-lista" data-cx-l="${k}">${nombres.map((t,i)=>`<li><div class="cx-fila"><input type="text" value="${_cEsc(t)}" placeholder="${ej} ${i+1}" maxlength="160"
-          onclick="event.stopPropagation()" oninput="guardarNombreCx('${a.id}','${clase}','${k}',${i},this.value)" onchange="guardarNombreCx('${a.id}','${clase}','${k}',${i},this.value,true)">${k==='ns'?`<button type="button" class="cx-cp" title="Copiar el nombre de este subtema" onclick="event.stopPropagation();copiarTexto(this.previousElementSibling.value.trim(),this,'Sin nombre')">📋 Copiar nombre</button>`:''}</div></li>`).join('')}</ol>`:''}
+          onclick="event.stopPropagation()" oninput="guardarNombreCx('${a.id}','${clase}','${k}',${i},this.value)" onchange="guardarNombreCx('${a.id}','${clase}','${k}',${i},this.value,true)">${sub?`<input type="url" class="cx-link" value="${_cEsc(links[i])}" placeholder="Link de Canvas (opcional)" maxlength="500"
+          onclick="event.stopPropagation()" oninput="guardarNombreCx('${a.id}','${clase}','ls',${i},this.value)" onchange="guardarNombreCx('${a.id}','${clase}','ls',${i},this.value,true)">
+          <button type="button" class="cx-cp" title="Copiar el nombre de este subtema" onclick="event.stopPropagation();copiarTexto(this.closest('.cx-fila').querySelector('input[type=text]').value.trim(),this,'Sin nombre')">📋 Copiar nombre</button>
+          <button type="button" class="cx-cp" title="Copiar el link de Canvas de este subtema" onclick="event.stopPropagation();copiarTexto(this.closest('.cx-fila').querySelector('.cx-link').value.trim(),this,'Sin link')">🔗 Copiar link</button>`:''}</div></li>`).join('')}</ol>`:''}
     </div>`;
   };
   return `<div class="cx-box" id="cx-${a.id}-${clase}" onclick="event.stopPropagation()">
