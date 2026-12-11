@@ -281,6 +281,11 @@ textarea{resize:vertical;min-height:70px}
 .cx-hint{font-size:11px;color:#a16207}
 .cx-lista{margin:10px 0 2px;padding-left:22px;display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
 .cx-lista li{font-size:11px;color:var(--muted)}
+.cx-fila{display:flex;gap:6px;align-items:center}
+.cx-fila input{flex:1;min-width:0}
+.cx-cp{flex:none;font:inherit;font-size:10.5px;font-weight:600;color:var(--muted);background:var(--bg3);border:1px solid var(--border);padding:3px 9px;border-radius:99px;cursor:pointer;white-space:nowrap}
+.cx-cp:hover{color:#be123c;border-color:#f5a9c1;background:#fde7ef}
+.cx-cp.ok{color:#15803d;border-color:#86efac;background:#f0fdf4}
 .cx-lista input{width:100%;padding:6px 9px;border:1px solid var(--border2);border-radius:8px;font-size:12.5px;background:white;color:var(--text);box-sizing:border-box}
 .cx-lista input:focus,.cx-num:focus{outline:2px solid rgba(37,99,235,.25);border-color:#2563eb}
 .cx-pie{font-size:11px;min-height:14px;margin-top:4px}
@@ -1020,7 +1025,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026121001;
+const DASHBOARD_VERSION = 2026121102;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -2076,6 +2081,7 @@ const REVISION_ITEMS = [
   ['banner','Banner cargado con los nombres de maestría y de materia vigentes'],
   ['nombres','Nombres de infografías y de temas sin errores'],
   ['html','HTML con su estructura completa'],
+  ['canvas','Estructuras Canvas de las 3 clases completas y con los títulos correctos'],   // solo metodología 2027
   ['v_intro','Video intro: el título de la materia aparece en el guion y en la primera escena'],
   ['v_clase','Videos de clase: el título de cada clase aparece en el guion y en la primera escena'],
   ['v_rda','Genially de RDA: la información coincide con la matriz de arranque'],
@@ -2113,8 +2119,8 @@ function _bannerIdx(){
 }
 function bannerHechoAsig(a){ const c=_bannerIdx(); return c.ids.has(a.id) || c.noms.has(a.nombre); }
 function revisionAsig(a){
-  const rv=_revDe(a), hechos=REVISION_ITEMS.filter(([k])=>rv[k] && rv[k].ok).length;
-  return { hechos, total:REVISION_ITEMS.length, completa:hechos===REVISION_ITEMS.length };
+  const rv=_revDe(a), its=itemsFrenteAsig(a,'diseno').concat(itemsFrenteAsig(a,'video')), hechos=its.filter(k=>rv[k] && rv[k].ok).length;
+  return { hechos, total:its.length, completa:hechos===its.length };
 }
 function cierreCompletoAsig(a){ return bannerHechoAsig(a) && revisionAsig(a).completa; }
 function faltaCierreTexto(a){
@@ -2131,7 +2137,7 @@ function _frenteEntregablesListos(a, esVideo){ return esVideo ? videoCompletoAsi
 function faltaCierreFrente(a, esVideo){
   const f=[], rv=_revDe(a);
   if(!esVideo && !bannerHechoAsig(a)) f.push('Hacer el banner (timer “Creación de banner”)');
-  REVISION_ITEMS.forEach(([k,lbl])=>{ if(REVISION_ITEMS_FRENTE[esVideo?'video':'diseno'].includes(k) && !(rv[k] && rv[k].ok)) f.push('Marcar en la revisión: “'+revLabel(a,k,lbl)+'”'); });
+  REVISION_ITEMS.forEach(([k,lbl])=>{ if(itemsFrenteAsig(a, esVideo?'video':'diseno').includes(k) && !(rv[k] && rv[k].ok)) f.push('Marcar en la revisión: “'+revLabel(a,k,lbl)+'”'); });
   if(_timerAbiertoFrente(a, esVideo)) f.push('Cerrar el timer que sigue abierto en esta asignatura');
   return f;
 }
@@ -2144,7 +2150,7 @@ function frenteFaltaCierre(a, esVideo){
 let _recordatorioCierre = null;
 // Avance del cierre de un frente: cuántos de sus pasos lleva (diseño = banner + 5 puntos; video = 4 puntos)
 function avanceCierreFrente(a, esVideo){
-  const items=REVISION_ITEMS_FRENTE[esVideo?'video':'diseno'], rv=_revDe(a);
+  const items=itemsFrenteAsig(a, esVideo?'video':'diseno'), rv=_revDe(a);
   const total = items.length + (esVideo?0:1);
   const hechos = items.filter(k=>rv[k] && rv[k].ok).length + (!esVideo && bannerHechoAsig(a) ? 1 : 0);
   return { hechos, total, pct: Math.round(hechos/total*100) };
@@ -2536,7 +2542,7 @@ async function cargarRevisiones(){
 }
 // Lista de puntos de revisión de un frente (pestañas Cierre Diseño / Cierre Video)
 function _revisionFrenteHTML(a, frente){
-  const it=REVISION_ITEMS_FRENTE[frente], rv=_revDe(a), hechos=it.filter(k=>rv[k]&&rv[k].ok).length;
+  const it=itemsFrenteAsig(a, frente), rv=_revDe(a), hechos=it.filter(k=>rv[k]&&rv[k].ok).length;
   const yo=localStorage.getItem('revisorNombre')||'';
   return `<div class="ind-title" style="margin:0 0 8px">Revisión de calidad · ${frente==='video'?'video':'diseño'} <span id="rev-count-${frente}-${a.id}">${hechos}/${it.length}</span></div>
     <div style="font-size:12px;margin-bottom:8px">Revisa:
@@ -2546,7 +2552,7 @@ function _revisionFrenteHTML(a, frente){
       </select>
     </div>
     <div style="display:flex;flex-direction:column;gap:6px">
-      ${REVISION_ITEMS.filter(([k])=>it.includes(k)).map(([k,lbl])=>{ const r=rv[k]||{}; const ok=!!r.ok;
+      ${it.map(k=>REVISION_ITEMS.find(([kk])=>kk===k)).filter(Boolean).map(([k,lbl])=>{ const r=rv[k]||{}; const ok=!!r.ok;
         return `<div class="asset-chk${ok?' done':''}" onclick="event.stopPropagation();toggleRevision('${a.id}','${k}',this)">
           <input type="checkbox" ${ok?'checked':''} style="pointer-events:none">
           <span>${revLabel(a,k,lbl)}<div class="rev-info" style="font-size:10px;color:var(--ok)">${ok?('✓ '+(r.revisor||'')+' · '+fmtFecha(r.fecha)+(r.heredado?' (marcado antes en el punto único de video)':'')):''}</div></span>
@@ -2568,7 +2574,7 @@ function toggleRevision(asigId, item, el){
     el.classList.toggle('done',nuevo);
     const chk=el.querySelector('input[type=checkbox]'); if(chk) chk.checked=nuevo;
     const info=el.querySelector('.rev-info'); if(info) info.textContent = nuevo ? ('✓ '+revisor+' · '+fmtFecha(fecha)) : '';
-    const fv=REVISION_ITEMS_FRENTE.video.includes(item)?'video':'diseno', it=REVISION_ITEMS_FRENTE[fv];
+    const fv=REVISION_ITEMS_FRENTE.video.includes(item)?'video':'diseno', it=itemsFrenteAsig(a, fv);
     const cnt=document.getElementById('rev-count-'+fv+'-'+asigId); if(cnt) cnt.textContent=it.filter(k=>a.revision[k]&&a.revision[k].ok).length+'/'+it.length;
   }
   if(nuevo) verificarAutoCompletado(asigId);
@@ -3009,8 +3015,8 @@ function complejidadClaseHTML(a, clase){
           onclick="event.stopPropagation()" onchange="guardarComplejidad('${a.id}','${clase}','${campo}',this.value,this)" class="cx-num">
         ${x[campo]===''?'<span class="cx-hint">¿Cuántos tiene esta clase?</span>':n===0?'<span class="cx-hint" style="color:var(--muted)">Ninguno</span>':faltan?`<span class="cx-hint">Falta${faltan===1?'':'n'} ${faltan} nombre${faltan===1?'':'s'}</span>`:'<span class="cx-hint" style="color:var(--ok)">✓ Completo</span>'}
       </div>
-      ${n?`<ol class="cx-lista" data-cx-l="${k}">${nombres.map((t,i)=>`<li><input type="text" value="${_cEsc(t)}" placeholder="${ej} ${i+1}" maxlength="160"
-          onclick="event.stopPropagation()" oninput="guardarNombreCx('${a.id}','${clase}','${k}',${i},this.value)" onchange="guardarNombreCx('${a.id}','${clase}','${k}',${i},this.value,true)"></li>`).join('')}</ol>`:''}
+      ${n?`<ol class="cx-lista" data-cx-l="${k}">${nombres.map((t,i)=>`<li><div class="cx-fila"><input type="text" value="${_cEsc(t)}" placeholder="${ej} ${i+1}" maxlength="160"
+          onclick="event.stopPropagation()" oninput="guardarNombreCx('${a.id}','${clase}','${k}',${i},this.value)" onchange="guardarNombreCx('${a.id}','${clase}','${k}',${i},this.value,true)">${k==='ns'?`<button type="button" class="cx-cp" title="Copiar el nombre de este subtema" onclick="event.stopPropagation();copiarTexto(this.previousElementSibling.value.trim(),this,'Sin nombre')">📋 Copiar nombre</button>`:''}</div></li>`).join('')}</ol>`:''}
     </div>`;
   };
   return `<div class="cx-box" id="cx-${a.id}-${clase}" onclick="event.stopPropagation()">
@@ -3289,6 +3295,18 @@ const TIEMPOS_RELOJ_MINIMO = Date.parse('2026-11-03T08:00:00-05:00');
 // se hicieron, así que no se usan como hora de asignación.
 const TIEMPOS_VIDEO_LOG_DESDE = Date.parse('2026-11-04T00:00:00-05:00');
 const REVISION_ITEMS_FRENTE = { video:['v_intro','v_clase','v_rda','v_embed'], diseno:['imagenes','genially','banner','nombres','html'] };
+// 11-dic-2026 (Juan Diego): Cierre Diseño de la metodología 2027 (sin Genially). Se reutilizan las claves ya guardadas en
+// "Revisiones" con su texto nuevo y se suma 'canvas'. Las materias 2026 siguen con sus 5 puntos de siempre.
+const REVISION_DISENO_2027 = ['canvas','imagenes','banner','nombres','html'];
+const REVISION_LBL_2027 = {
+  canvas:'Estructuras Canvas de las 3 clases completas y con los títulos correctos',
+  imagenes:'Imágenes completas, con su nombre y formato correctos, dentro del .zip',
+  banner:'Banner en la carpeta Fábrica, con los nombres vigentes de la maestría y de la materia',
+  nombres:'Infografías en la carpeta Fábrica, con el título correcto y la información completa del guion',
+  html:'Un HTML por subtema en el .zip de su clase: título correcto, interactivos que funcionan y todas las imágenes cargan'
+};
+function _pqCierre2026(){ return '<div class="pq-mut">Si tu materia va con la metodología 2026: '+REVISION_ITEMS.filter(([k])=>REVISION_ITEMS_FRENTE.diseno.includes(k)).map(([,l])=>_pqEsc(l)).join(' · ')+'.</div>'; }
+function itemsFrenteAsig(a, frente){ return frente==='video' ? REVISION_ITEMS_FRENTE.video : (es2027(a) ? REVISION_DISENO_2027 : REVISION_ITEMS_FRENTE.diseno); }
 let _cacheTiempos = {};
 function _ultimaAsignacionMs(log, asigId, persona){ const arr=(log||{})[asigId]||[]; for(let i=arr.length-1;i>=0;i--) if(arr[i].persona===persona) return arr[i].ms; return null; }
 function _esDelFrenteT(persona, rol, esVideo){
@@ -3308,7 +3326,7 @@ function _timerAbiertoFrente(a, esVideo){
 // Hora en que la persona TERMINÓ su frente en esta asignatura (incluida su parte de la revisión). null = aún no.
 function finFrenteTiempos(a, esVideo, info){
   info = info || infoFrente(a, esVideo);
-  const items = REVISION_ITEMS_FRENTE[esVideo?'video':'diseno'], rv = _revDe(a);
+  const items = itemsFrenteAsig(a, esVideo?'video':'diseno'), rv = _revDe(a);
   if(a.status!=='Completada'){
     if(!(esVideo ? videoCompletoAsig(a) : disenoCompletoAsig(a))) return null;
     if(!esVideo && !bannerHechoAsig(a)) return null;
@@ -3644,7 +3662,7 @@ const TAREAS_GENIALLY_DISENO = ['Creación de Guión Genially','Genially','Revis
 function clavesDisenoAsig(a){ return es2027(a) ? ['html','infografia','imagenes'] : ['html','genially','infografia','imagenes']; }
 function totalDisenoAsig(a){ return clavesDisenoAsig(a).length*3; }
 function tareasParaAsig(a, lista){ return es2027(a) ? (lista||[]).filter(t=>!TAREAS_GENIALLY_DISENO.includes(t)) : (lista||[]); }
-function revLabel(a, k, lbl){ return (k==='genially' && es2027(a)) ? 'Los interactivos de cada HTML funcionan y corresponden a la materia y al tema' : lbl; }
+function revLabel(a, k, lbl){ return (es2027(a) && REVISION_LBL_2027[k]) ? REVISION_LBL_2027[k] : lbl; }
 function disenoHechosAsig(a){ let n=0; const K=clavesDisenoAsig(a); ['u1','u2','u3'].forEach(u=>K.forEach(k=>{ if(a?.assets?.[u]?.[k]) n++; })); return n; }
 function videoHechosAsig(a){ return ['video_intro','video_profesor','geniallys_rda','video_c1','video_c2','video_c3'].filter(k=>a?.assets?.global?.[k]).length; }
 function disenoCompletoAsig(a){
@@ -6265,13 +6283,17 @@ function _textoNombresAsig(a, cual){
 // cual: 'm' = maestría, 'a' = asignatura
 async function copiarNombresAsig(id, btn, cual){
   const a=(STATE.asignaturas||[]).find(x=>x.id===id); if(!a) return;
-  const t=_textoNombresAsig(a, cual); let ok=false;
+  return copiarTexto(_textoNombresAsig(a, cual), btn, 'Sin maestría');
+}
+// Copia un texto al portapapeles y lo confirma en el mismo botón (nombres de materia, maestría y subtemas)
+async function copiarTexto(t, btn, sinTexto){
+  let ok=false;
   if(t){
     try{ await navigator.clipboard.writeText(t); ok=true; }catch(e){
       try{ const ta=document.createElement('textarea'); ta.value=t; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); ok=document.execCommand('copy'); ta.remove(); }catch(e2){}
     }
   }
-  if(btn){ const antes=btn.textContent; btn.textContent= ok?'✓ Copiado':(t?'No se pudo':'Sin maestría'); btn.classList.toggle('ok',ok); setTimeout(()=>{ btn.textContent=antes; btn.classList.remove('ok'); },1800); }
+  if(btn){ const antes=btn.textContent; btn.textContent= ok?'✓ Copiado':(t?'No se pudo':(sinTexto||'Nada que copiar')); btn.classList.toggle('ok',ok); setTimeout(()=>{ btn.textContent=antes; btn.classList.remove('ok'); },1800); }
 }
 // 📁 Carpeta del curso a mano (11-nov-2026, Juan Diego): en cada timer y en la ventana de avance, porque subir el
 // entregable a su carpeta es lo que sigue al completarlo. Sale solo si la asignatura tiene "Link Curso".
@@ -9827,11 +9849,11 @@ const _PQ_RESPUESTAS = [
   // Calidad / cierre de diseño
   [q=>/(calidad|estandar|cierre|checklist|revisar|revision)/.test(q) && /(disen|banner)/.test(q),
    ()=>({ titulo:'✅ Cierre Diseño · estándares de calidad',
-     html:'<ol class="pq-ul"><li>Banner cargado (se marca con el timer "Creación de banner")</li>'+REVISION_ITEMS.filter(([k])=>REVISION_ITEMS_FRENTE.diseno.includes(k)).map(([,l])=>'<li>'+_pqEsc(l)+'</li>').join('')+'</ol><div class="pq-mut">Están en Asignaturas → cada materia → pestaña "Cierre Diseño".</div>' })],
+     html:'<ol class="pq-ul"><li>Banner cargado (se marca con el timer "Creación de banner")</li>'+REVISION_DISENO_2027.map(k=>'<li>'+_pqEsc(REVISION_LBL_2027[k])+'</li>').join('')+'</ol>'+_pqCierre2026()+'<div class="pq-mut">Están en Asignaturas → cada materia → pestaña "Cierre Diseño".</div>' })],
   // Cierre sin decir el frente (3-dic-2026): los dos
   [q=>/cierre/.test(q) && !/(falta cierre)/.test(q),
    ()=>({ titulo:'✅ Qué revisa el cierre',
-     html:'Cada frente cierra su parte antes de que la materia pase a Completada.<div style="margin-top:6px"><b>🎨 Cierre Diseño</b></div><ol class="pq-ul"><li>Banner cargado (se marca con el timer "Creación de banner")</li>'+REVISION_ITEMS.filter(([k])=>REVISION_ITEMS_FRENTE.diseno.includes(k)).map(([,l])=>'<li>'+_pqEsc(l)+'</li>').join('')+'</ol>'+
+     html:'Cada frente cierra su parte antes de que la materia pase a Completada.<div style="margin-top:6px"><b>🎨 Cierre Diseño</b></div><ol class="pq-ul"><li>Banner cargado (se marca con el timer "Creación de banner")</li>'+REVISION_DISENO_2027.map(k=>'<li>'+_pqEsc(REVISION_LBL_2027[k])+'</li>').join('')+'</ol>'+_pqCierre2026()+''+
        '<div><b>🎬 Cierre Video</b></div><ol class="pq-ul">'+REVISION_ITEMS.filter(([k])=>REVISION_ITEMS_FRENTE.video.includes(k)).map(([,l])=>'<li>'+_pqEsc(l)+'</li>').join('')+'</ol>'+
        '<div class="pq-mut">Están en Asignaturas → cada materia → pestañas "Cierre Diseño" y "Cierre Video".</div><div style="margin-top:8px"><a class="pq-ir" href="'+PQ_PORTAL_URL+'#cierre" target="_blank" rel="noopener">Ver en el portal de la Fábrica ↗</a></div>' })],
   // Calidad de entrada
