@@ -1027,7 +1027,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026121201;
+const DASHBOARD_VERSION = 2026121202;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -2023,14 +2023,14 @@ const ROL_CFG = {
 
 const TAREAS_ROL = {
   calidad:     ['Generación de imágenes','Revisión HTML','Revisión infografías','Revisión Geniallys','Revisión videos','Revisión estructura general','Finalización de estructura Canvas'],
-  disenador:   ['Creación de Guión Genially','Infografía','Genially','Creación de banner','Generación de imágenes','HTML'],
+  disenador:   ['Creación de Guión Genially','Infografía','Genially','Creación de banner','Generación de imágenes','HTML','Cargue a Canvas'],
   video:       ['Video Intro','Video Profesor','Geniallys RDA','Video','Generación de imágenes'],
   coord:       ['HTML']
 };
 
 const TAREAS_CELULA = {
-  lider:  ['Creación de Guión Genially','Infografía','Genially','Creación de banner','Generación de imágenes','HTML'],
-  diseno: ['Creación de Guión Genially','Infografía','Genially','Creación de banner','Generación de imágenes','HTML'],
+  lider:  ['Creación de Guión Genially','Infografía','Genially','Creación de banner','Generación de imágenes','HTML','Cargue a Canvas'],
+  diseno: ['Creación de Guión Genially','Infografía','Genially','Creación de banner','Generación de imágenes','HTML','Cargue a Canvas'],
   video:  ['Video Intro','Video Profesor','Geniallys RDA','Video','Generación de imágenes']
 };
 
@@ -3666,7 +3666,10 @@ function es2027(a){
 const TAREAS_GENIALLY_DISENO = ['Creación de Guión Genially','Genially','Revisión Geniallys'];
 function clavesDisenoAsig(a){ return es2027(a) ? ['html','infografia','imagenes'] : ['html','genially','infografia','imagenes']; }
 function totalDisenoAsig(a){ return clavesDisenoAsig(a).length*3; }
-function tareasParaAsig(a, lista){ return es2027(a) ? (lista||[]).filter(t=>!TAREAS_GENIALLY_DISENO.includes(t)) : (lista||[]); }
+// 12-dic-2026 (Juan Diego): "Cargue a Canvas" es un timer GENERAL (sin clase) de la metodología 2027: se sube el HTML a Canvas y se
+// revisa que funcione. No es un entregable (no marca casillas) ni es obligatorio para el cierre; su tiempo cuenta como diseño.
+const TAREAS_SOLO_2027 = ['Cargue a Canvas'];
+function tareasParaAsig(a, lista){ return es2027(a) ? (lista||[]).filter(t=>!TAREAS_GENIALLY_DISENO.includes(t)) : (lista||[]).filter(t=>!TAREAS_SOLO_2027.includes(t)); }
 function revLabel(a, k, lbl){ return (es2027(a) && REVISION_LBL_2027[k]) ? REVISION_LBL_2027[k] : lbl; }
 function disenoHechosAsig(a){ let n=0; const K=clavesDisenoAsig(a); ['u1','u2','u3'].forEach(u=>K.forEach(k=>{ if(a?.assets?.[u]?.[k]) n++; })); return n; }
 function videoHechosAsig(a){ return ['video_intro','video_profesor','geniallys_rda','video_c1','video_c2','video_c3'].filter(k=>a?.assets?.global?.[k]).length; }
@@ -4534,6 +4537,7 @@ function onTareaTimerChange(){
   } else if(asig?.tipo==='celula'){
     // For célula: show clase only for Video and Genially RDA
     unidadWrap.style.display = TAREAS_CELULA_CON_CLASE.includes(tarea) ? '' : 'none';
+    if(TAREAS_SOLO_2027.includes(tarea)){ const u=document.getElementById('t-unidad'); if(u) u.value=''; }   // Cargue a Canvas: general, sin clase
   } else {
     // Standard behaviour: mostrar clase
     unidadWrap.style.display = '';
@@ -7940,6 +7944,7 @@ function renderIndicadores(){
     'Infografía': ['Infografía','Infografía C1','Infografía C2','Infografía C3'],
     'Imágenes': ['Generación de imágenes','Generación de imágenes C1','Generación de imágenes C2','Generación de imágenes C3'],
     'Videos': ['Video Intro','Video Profesor','Video','Video C1','Video C2','Video C3'],
+    'Cargue a Canvas': ['Cargue a Canvas'],
   };
   const horasTipo = Object.entries(tipoTareas).map(([tipo, tareas])=>{
     const mins = sesiones.filter(s=>tareas.some(t=>s.tarea&&s.tarea.startsWith(t.split(' C')[0]))).reduce((s,x)=>s+x.mins,0);
