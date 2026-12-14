@@ -371,6 +371,9 @@ textarea{resize:vertical;min-height:70px}
     <button class="nav-item" onclick="goPage('calidad',this)">
       <span class="dot" style="background:#0d9488"></span> Calidad de entrada <span id="nav-cal-badge" style="display:none;margin-left:6px;font-size:10px;font-weight:700;color:#fff;background:#2563eb;border-radius:99px;padding:1px 7px"></span>
     </button>
+    <button class="nav-item" onclick="goPage('salida',this)">
+      <span class="dot" style="background:#16a34a"></span> Calidad de salida <span id="nav-sal-badge" style="display:none;margin-left:6px;font-size:10px;font-weight:700;color:#fff;background:#16a34a;border-radius:99px;padding:1px 7px"></span>
+    </button>
 
     <div class="nav-section">Registro</div>
     <button class="nav-item" onclick="goPage('nueva',this)">
@@ -783,6 +786,14 @@ textarea{resize:vertical;min-height:70px}
   <div id="calidad-content"></div>
 </div>
 
+<div class="page" id="page-salida">
+  <div class="page-header">
+    <h1>Calidad de salida</h1>
+    <p>Antes de enviar el correo de entrega a UIDE, Calidad confirma los puntos de los cierres y el enlace del curso</p>
+  </div>
+  <div id="salida-content"></div>
+</div>
+
 <!-- ─── CRONOGRAMA ─── -->
 <div class="page" id="page-cronograma">
   <div class="page-header">
@@ -1027,7 +1038,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026121202;
+const DASHBOARD_VERSION = 2026121401;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -3713,6 +3724,7 @@ function renderPage(id){
   else if(id==='operacion'){ renderOperacion(); cargarCronograma(false); }
   else if(id==='celula') renderCelula();
   else if(id==='celulas-dir') renderCelulasDir();
+  else if(id==='salida'){ renderSalida(); cargarCalidadSalida().then(ok=>{ if(ok) renderSalida(); }); }
   else if(id==='calidad'){ renderCalidad(); cargarCalidadEntrada().then(ok=>{ if(ok){ calSanar(); renderCalidad(); } }); }
 }
 
@@ -4341,6 +4353,185 @@ function calRenderPreview(){
 async function calConfirmarImport(){
   const P=_calImp&&_calImp.parsed; if(!P||!P.ok||!_calImp.busqueda||!_calImp.busqueda.asig) return;
   await calAplicarImportacion(_calImp.busqueda.asig.id, P.bloque, _calImp.over);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  CALIDAD DE SALIDA (14-dic-2026, Juan Diego) — antes de que salga el correo de entrega a UIDE
+//  · La materia pasa a Completada cuando el equipo cierra (igual que antes: informes y lotes no cambian).
+//  · El correo a UIDE NO sale hasta que Calidad (Cristina; respaldo Juan Diego o Derly) confirma los puntos de los
+//    cierres (banner + Cierre Diseño + Cierre Video, los de 2026 o 2027 según la materia) y el enlace del curso, y aprueba.
+//  · Si encuentra algo, deja un comentario (queda en Comentarios de la materia) y la materia sigue esperando su aprobación.
+//  · Aplica a las materias de producción completadas desde SALIDA_DESDE; las anteriores siguen con su correo como antes.
+//  Hoja del Sheet (se crea sola): Calidad_Salida, una fila por materia.
+// ═══════════════════════════════════════════════════════════════════════════
+const SALIDA_DESDE = Date.parse('2026-12-14T00:00:00-05:00');
+const SALIDA_APRUEBAN = ['Cristina Alisente','Juan Diego Cruz','Derly Rodríguez'];
+const ENC_SALIDA = ['ID','Asignatura','Estado','Puntos','Revisor','Fecha','Comentario','Fecha Aprobacion'];
+let SALIDA = {};   // asigId -> {estado, puntos:[], revisor, fecha, comentario, aprobada}
+try{ const g=JSON.parse(localStorage.getItem('salidaCache')||'{}'); if(g && typeof g==='object') SALIDA=g; }catch(e){}
+let _salFiltro='pendientes', _salVista=null, _salOcupado=false;
+function requiereSalida(a){
+  if(!a || a.tipo!=='celula') return false;
+  if(a.status!=='Completada') return true;
+  const t=Date.parse(a.fechaCompletado||''); return isNaN(t) || t>=SALIDA_DESDE;
+}
+function salidaDe(id){ return SALIDA[id]||{ estado:'', puntos:[], revisor:'', fecha:'', comentario:'', aprobada:'' }; }
+function salidaAprobada(a){ return !!a && salidaDe(a.id).estado==='Aprobada'; }
+function salidaPendiente(a){ return !!a && a.status==='Completada' && requiereSalida(a) && !salidaAprobada(a); }
+// Puntos que confirma Calidad: banner, los del cierre de cada frente (según la metodología de la materia) y el enlace del curso
+function salidaPuntos(a){
+  const lbl=k=>{ const it=REVISION_ITEMS.find(([kk])=>kk===k); return it?revLabel(a,k,it[1]):k; };
+  return [['banner_timer','Diseño','Banner hecho (timer «Creación de banner»)']]
+    .concat(itemsFrenteAsig(a,'diseno').map(k=>[k,'Diseño',lbl(k)]))
+    .concat(itemsFrenteAsig(a,'video').map(k=>[k,'Video',lbl(k)]))
+    .concat([['link','Entrega','Enlace del curso registrado y abre bien']]);
+}
+async function cargarCalidadSalida(){
+  const r=await jsonp(API+'?hoja='+encodeURIComponent('Calidad_Salida'));
+  if(!r || r.ok===false || !Array.isArray(r.filas)) return false;
+  const m={};
+  r.filas.slice(1).forEach(f=>{ const id=String(f[0]||'').trim(); if(!id) return;
+    m[id]={ estado:String(f[2]||'').trim(), puntos:String(f[3]||'').split(',').map(x=>x.trim()).filter(Boolean), revisor:String(f[4]||''), fecha:String(f[5]||''), comentario:String(f[6]==null?'':f[6]).replace(/^ (?=[=+\-@])/,''), aprobada:String(f[7]||'') }; });
+  // lo marcado en este navegador y aún no confirmado por el Sheet no se pierde
+  Object.entries(SALIDA).forEach(([id,x])=>{ if(x && x.pend) m[id]=x; });
+  SALIDA=m; try{ localStorage.setItem('salidaCache',JSON.stringify(SALIDA)); }catch(e){}
+  salActualizarBadge(); return true;
+}
+async function _salGuardar(a, x){
+  x.pend=true; SALIDA[a.id]=x; try{ localStorage.setItem('salidaCache',JSON.stringify(SALIDA)); }catch(e){}
+  const ok=await _calEscribir('actualizar','Calidad_Salida',ENC_SALIDA,[a.id, a.nombre, x.estado||'', (x.puntos||[]).join(','), x.revisor||'', x.fecha||'', x.comentario||'', x.aprobada||'']);
+  if(ok){ delete x.pend; try{ localStorage.setItem('salidaCache',JSON.stringify(SALIDA)); }catch(e){} }
+  return ok;
+}
+function salLista(){ return STATE.asignaturas.filter(a=>a.tipo==='celula' && a.status==='Completada' && requiereSalida(a)); }
+function salActualizarBadge(){
+  const el=document.getElementById('nav-sal-badge'); if(!el) return;
+  const n=salLista().filter(salidaPendiente).length;
+  el.textContent=String(n); el.style.display=n?'inline-block':'none';
+}
+function salSetFiltro(f){ _salFiltro=f; renderSalida(); }
+function salAbrir(id){ _salVista=id; renderSalida(); try{ window.scrollTo(0,0); }catch(e){} }
+function salVolver(){ _salVista=null; renderSalida(); }
+function renderSalida(){
+  const el=document.getElementById('salida-content'); if(!el) return;
+  salActualizarBadge();
+  el.innerHTML=_salVista?_salDetalleHTML(_salVista):_salListaHTML();
+}
+function _salBarra(){
+  const u=calUsuario();
+  return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px">
+    <span style="flex:1"></span>
+    <label style="font-size:12px;color:var(--muted)">Eres:
+      <select onchange="calSetUsuario(this.value);renderSalida()" style="margin-left:6px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:#fff">
+        <option value="">Elige tu nombre…</option>${SALIDA_APRUEBAN.map(n=>`<option value="${_cEsc(n)}" ${u===n?'selected':''}>${_cEsc(n)}</option>`).join('')}
+      </select></label></div>`;
+}
+function _salBadge(a){
+  const x=salidaDe(a.id);
+  if(x.estado==='Aprobada') return yaSeEnvioEmail(a.id)?'<span style="font-size:11px;font-weight:700;color:#15803d;background:#dcfce7;padding:3px 10px;border-radius:99px">✓ Aprobada · correo enviado</span>':'<span style="font-size:11px;font-weight:700;color:#92400e;background:#fef3c7;padding:3px 10px;border-radius:99px">Aprobada · correo por confirmar</span>';
+  if(x.comentario && x.estado==='Con comentario') return '<span style="font-size:11px;font-weight:700;color:#b91c1c;background:#fee2e2;padding:3px 10px;border-radius:99px">Con comentario</span>';
+  if((x.puntos||[]).length) return '<span style="font-size:11px;font-weight:700;color:#1d4ed8;background:#dbeafe;padding:3px 10px;border-radius:99px">En revisión</span>';
+  return '<span style="font-size:11px;font-weight:700;color:#475569;background:#f1f5f9;padding:3px 10px;border-radius:99px">Sin revisar</span>';
+}
+function _salListaHTML(){
+  const L=salLista(), pend=L.filter(salidaPendiente), apr=L.filter(salidaAprobada);
+  const lunes=(()=>{ const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-((d.getDay()+6)%7)); return d; })();
+  const aprSem=apr.filter(a=>{ const t=Date.parse(salidaDe(a.id).aprobada||''); return !isNaN(t) && t>=lunes.getTime(); }).length;
+  const conCom=pend.filter(a=>salidaDe(a.id).estado==='Con comentario').length;
+  const sinCorreo=apr.filter(a=>!yaSeEnvioEmail(a.id)).length;
+  const filtros=[['pendientes','Por revisar',pend.length],['comentario','Con comentario',conCom],['aprobadas','Aprobadas',apr.length],['todas','Todas',L.length]];
+  const pasa={ pendientes:salidaPendiente, comentario:a=>salidaPendiente(a)&&salidaDe(a.id).estado==='Con comentario', aprobadas:salidaAprobada, todas:()=>true }[_salFiltro]||(()=>true);
+  const filas=L.filter(pasa).sort((p,q)=>String(p.fechaCompletado||'').localeCompare(String(q.fechaCompletado||'')));
+  const celda='padding:12px 14px;border-top:1px solid var(--border);font-size:13px;vertical-align:middle';
+  const tabla=filas.length?`<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">
+    <thead><tr style="text-align:left;font-size:11px;color:var(--muted)"><th style="padding:10px 14px">Materia</th><th style="padding:10px 14px">Completada</th><th style="padding:10px 14px">Puntos confirmados</th><th style="padding:10px 14px">Estado de la salida</th><th style="padding:10px 14px">Días hábiles esperando</th><th style="padding:10px 14px"></th></tr></thead>
+    <tbody>${filas.map(a=>{ const x=salidaDe(a.id), P=salidaPuntos(a), ok=P.filter(([k])=>(x.puntos||[]).includes(k)).length, pe=salidaPendiente(a), dias=pe?calDiasHabiles(a.fechaCompletado):null;
+      return `<tr><td style="${celda}"><div style="font-weight:600">${_cEsc(a.nombre)}</div><div style="font-size:11px;color:var(--muted)">${_cEsc(a.prog||'')}${a.fechaLimite?' · lanza '+_cFmt(a.fechaLimite).slice(0,5):''}${es2027(a)?' · metodología 2027':''}</div><div style="margin-top:5px">${_calCarpetaHTML(a)}</div></td>
+        <td style="${celda}">${a.fechaCompletado?fmtFecha(a.fechaCompletado):'—'}</td>
+        <td style="${celda}">${ok} de ${P.length}</td>
+        <td style="${celda}">${_salBadge(a)}${x.revisor?`<div style="font-size:11px;color:var(--muted);margin-top:3px">${_cEsc(x.revisor)}</div>`:''}</td>
+        <td style="${celda}">${pe?`<span style="font-weight:${dias>=1?'700':'400'};color:${dias>=1?'#b91c1c':'inherit'}">${dias} día${dias===1?'':'s'}</span>`:'—'}</td>
+        <td style="${celda};text-align:right"><button class="btn btn-sm ${pe?'btn-primary':''}" onclick="salAbrir('${a.id}')">${pe?'Revisar':'Ver registro'}</button></td></tr>`; }).join('')}</tbody></table></div>`
+    :`<div class="empty-state"><div class="empty-icon">📦</div><div class="empty-txt">${L.length?'No hay materias en este filtro.':'Todavía no hay materias completadas esperando la revisión de salida.'}</div></div>`;
+  return `${_salBarra()}
+  <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px">
+    ${_calTile('Por revisar',pend.length,'su correo a UIDE espera la aprobación','#2563eb')}
+    ${_calTile('Con comentario',conCom,'Calidad encontró algo por ajustar','#dc2626')}
+    ${_calTile('Aprobadas esta semana',aprSem,'salió su correo a UIDE','#16a34a')}
+    ${_calTile('Aprobadas sin correo',sinCorreo,sinCorreo?'revisar el enlace del curso o la conexión':'ninguna','#d97706')}
+  </div>
+  <div class="chips" style="margin-bottom:14px">${filtros.map(f=>`<button class="chip ${_salFiltro===f[0]?'active':''}" onclick="salSetFiltro('${f[0]}')">${f[1]} · ${f[2]}</button>`).join('')}</div>
+  <div style="background:#fff;border:1px solid var(--border);border-radius:var(--r2);overflow:hidden">${tabla}</div>
+  <div style="font-size:12px;color:var(--muted);margin-top:12px;line-height:1.6">La materia cuenta como <b>Completada</b> desde que diseño y video cierran su parte; el plazo de cada persona termina ahí. Lo que espera esta revisión es <b>solo el correo de entrega a UIDE</b>: sale cuando Calidad confirma los puntos de los cierres y el enlace del curso, y aprueba. Los días hábiles se cuentan desde que la materia se completó.</div>`;
+}
+function _salDetalleHTML(id){
+  const a=STATE.asignaturas.find(x=>x.id===id); if(!a) return `${_salBarra()}<button class="btn btn-sm" onclick="salVolver()">← Volver</button>`;
+  const x=salidaDe(id), P=salidaPuntos(a), rv=_revDe(a), u=calUsuario(), puede=SALIDA_APRUEBAN.includes(u), pe=salidaPendiente(a);
+  const marcados=P.filter(([k])=>(x.puntos||[]).includes(k)).length, todos=marcados===P.length, link=_linkSeguro(a.link);
+  const equipo=k=>{ if(k==='banner_timer') return bannerHechoAsig(a)?'✓ banner registrado':'<span style="color:#b91c1c">sin timer de banner</span>';
+    if(k==='link') return link?`<a href="${_cEsc(link)}" target="_blank" rel="noopener">abrir enlace ↗</a>`:'<span style="color:#b91c1c">sin enlace registrado</span>';
+    const r=rv[k]||{}; return r.ok?`✓ ${_cEsc(r.revisor||'')} · ${fmtFecha(r.fecha)}`:'<span style="color:#b91c1c">no marcado por el equipo</span>'; };
+  const filas=P.map(([k,fr,l])=>{ const ok=(x.puntos||[]).includes(k);
+    return `<div class="asset-chk${ok?' done':''}" ${pe&&puede?`onclick="salTogglePunto('${a.id}','${k}')"`:''} style="${pe&&puede?'':'cursor:default'}">
+      <input type="checkbox" ${ok?'checked':''} style="pointer-events:none"><span><span style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-right:6px">${fr}</span>${_cEsc(l)}<div style="font-size:10px;color:var(--muted)">Equipo: ${equipo(k)}</div></span></div>`; }).join('');
+  const aviso=!u?'Elige tu nombre arriba a la derecha.':!puede?'Solo Cristina Alisente, Juan Diego Cruz o Derly Rodríguez pueden revisar y aprobar la salida.':'';
+  return `${_salBarra()}<button class="btn btn-sm" onclick="salVolver()" style="margin-bottom:14px">← Volver a Calidad de salida</button>
+  <div style="background:#fff;border:1px solid var(--border);border-radius:var(--r2);padding:18px 20px">
+    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
+      <div><div style="font-family:var(--fhead);font-size:17px;font-weight:600">${_cEsc(a.nombre)}</div><div style="font-size:12px;color:var(--muted)">${_cEsc(a.prog||'')} · completada ${a.fechaCompletado?fmtFecha(a.fechaCompletado):'—'}${a.fechaLimite?' · lanza '+fmtFecha(a.fechaLimite):''}${es2027(a)?' · metodología 2027':''}</div><div style="margin-top:6px">${_calCarpetaHTML(a)}</div></div>
+      <div>${_salBadge(a)}</div></div>
+    <div class="ind-title" style="margin:16px 0 8px">Puntos de salida · ${marcados}/${P.length}</div>
+    ${aviso?`<div style="font-size:12px;color:#b45309;margin-bottom:8px">${aviso}</div>`:''}
+    <div style="display:flex;flex-direction:column;gap:6px">${filas}</div>
+    ${pe?`<div class="ind-title" style="margin:18px 0 6px">Comentario para el equipo (si algo no está bien)</div>
+      <textarea id="sal-com-${a.id}" maxlength="${COM_MAX}" placeholder="Qué hay que ajustar y dónde…" style="width:100%;min-height:64px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;box-sizing:border-box;font-family:inherit"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+        <button class="btn btn-sm" ${puede?'':'disabled'} onclick="salComentar('${a.id}')">Guardar comentario</button>
+        <span style="flex:1"></span>
+        <button class="btn btn-primary" ${puede&&todos&&link&&!_salOcupado?'':'disabled'} onclick="salAprobar('${a.id}')">Aprobar y enviar correo a UIDE</button>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px">${todos?(link?'Todo confirmado: al aprobar sale el correo de entrega a UIDE.':'Falta registrar el enlace del curso para poder enviar el correo.'):'Para aprobar, confirma los '+P.length+' puntos.'} El comentario queda en la pestaña Comentarios de la materia; la materia sigue esperando hasta que alguien apruebe.</div>`
+    :`<div style="font-size:12px;color:var(--muted);margin-top:14px">${x.estado==='Aprobada'?`Aprobada por <b>${_cEsc(x.revisor)}</b> el ${fmtFecha(x.aprobada)}.`:'Esta materia se completó antes de la revisión de salida: su correo siguió el camino anterior.'}</div>`}
+    ${x.comentario?`<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#fef2f2;font-size:13px"><b>Último comentario de salida</b> (${_cEsc(x.revisor||'')}): ${_cEsc(x.comentario)}</div>`:''}
+  </div>`;
+}
+async function salTogglePunto(id,k){
+  const a=STATE.asignaturas.find(x=>x.id===id); if(!a || !salidaPendiente(a)) return;
+  const u=calUsuario(); if(!SALIDA_APRUEBAN.includes(u)){ toast('Elige tu nombre (Cristina, Juan Diego o Derly)'); return; }
+  const x=Object.assign({}, salidaDe(id)); const s=new Set(x.puntos||[]); s.has(k)?s.delete(k):s.add(k);
+  x.puntos=salidaPuntos(a).map(([kk])=>kk).filter(kk=>s.has(kk)); x.revisor=u; x.fecha=new Date().toISOString();
+  if(x.estado!=='Con comentario') x.estado=x.puntos.length?'En revisión':'';
+  SALIDA[id]=x; renderSalida();
+  if(!await _salGuardar(a,x)) toast('No se pudo guardar en el Sheet; quedó en este navegador y se reintenta al volver a marcar');
+}
+async function salComentar(id){
+  const a=STATE.asignaturas.find(x=>x.id===id); if(!a) return;
+  const u=calUsuario(); if(!SALIDA_APRUEBAN.includes(u)){ toast('Elige tu nombre (Cristina, Juan Diego o Derly)'); return; }
+  const el=document.getElementById('sal-com-'+id); const texto=String(el&&el.value||'').trim();
+  if(!texto){ toast('Escribe el comentario antes de guardar'); return; }
+  if(texto.length>COM_MAX || encodeURIComponent(JSON.stringify(texto)).length>COM_MAX_URL){ toast('El comentario es muy largo: acórtalo'); return; }
+  const c={ id:'cm'+Date.now()+Math.random().toString(36).slice(2,6), asig:id, fecha:new Date().toISOString(), autor:u, texto:'📦 Calidad de salida: '+texto };
+  const okC=await _calEscribir('guardar','Comentarios',ENC_COMENTARIOS,[c.id, id, a.nombre, c.fecha, u, c.texto]);
+  if(!okC){ toast('No se pudo guardar el comentario. Inténtalo de nuevo (tu texto sigue ahí)'); return; }
+  (COMENTARIOS[id]=COMENTARIOS[id]||[]).push(c);
+  const x=Object.assign({}, salidaDe(id), { estado:'Con comentario', comentario:_calTxt(texto,300), revisor:u, fecha:c.fecha });
+  await _salGuardar(a,x); renderSalida(); toast('Comentario guardado; la materia sigue esperando la aprobación');
+}
+async function salAprobar(id){
+  const a=STATE.asignaturas.find(x=>x.id===id); if(!a || !salidaPendiente(a) || _salOcupado) return;
+  const u=calUsuario(); if(!SALIDA_APRUEBAN.includes(u)){ toast('Elige tu nombre (Cristina, Juan Diego o Derly)'); return; }
+  const P=salidaPuntos(a), x0=salidaDe(id);
+  if(!P.every(([k])=>(x0.puntos||[]).includes(k))){ toast('Confirma todos los puntos antes de aprobar'); return; }
+  if(!_linkSeguro(a.link)){ toast('Falta el enlace del curso: sin él no se puede enviar el correo'); return; }
+  if(!confirm('¿Aprobar la salida de "'+a.nombre+'" y enviar el correo de entrega a UIDE?')) return;
+  _salOcupado=true;
+  try{
+    const ahora=new Date().toISOString();
+    const x=Object.assign({}, x0, { estado:'Aprobada', revisor:u, fecha:ahora, aprobada:ahora });
+    const ok=await _salGuardar(a,x);
+    if(!ok){ x.estado=x0.estado; x.aprobada=''; SALIDA[id]=Object.assign({},x0); toast('No se pudo guardar la aprobación en el Sheet. Inténtalo de nuevo'); return; }
+    await enviarEmailCompletada(a);
+  } finally { _salOcupado=false; renderSalida(); }
 }
 
 // ══ TOAST ══
@@ -5755,6 +5946,8 @@ async function enviarEmailCompletada(asig){
     if(!asig) return;
     if(!asig.link){ console.log('ℹ️ Sin link de curso — no se envía email para: '+asig.nombre); return; }
     if(yaSeEnvioEmail(asig.id)){ console.log('ℹ️ Email ya enviado para: '+asig.nombre); return; }
+    // Calidad de salida (14-dic-2026): el correo espera a que Calidad apruebe la salida
+    if(requiereSalida(asig) && !salidaAprobada(asig)){ console.log('⏳ Correo en espera de Calidad de salida: '+asig.nombre); try{ salActualizarBadge(); }catch(e){} return; }
     // Garantizar fecha COMPLETA (con hora). Si viene vacía o sin hora, usar el momento actual.
     let fechaEnvio = asig.fechaCompletado;
     if(!fechaEnvio || !String(fechaEnvio).includes('T')) fechaEnvio = new Date().toISOString();
@@ -5833,7 +6026,7 @@ function verificarAutoCompletado(asigId){
     , ['Status', 'Fecha Completado']);
     renderAsignaturas();
     renderDashboard();
-    toast('🎉 ¡'+asig.nombre+' completada automáticamente!');
+    toast('🎉 ¡'+asig.nombre+' completada! El correo a UIDE sale cuando Calidad apruebe la salida');
     notificarTeams(asig);
     enviarEmailCompletada(asig);
     // Check if there's something in the queue for this now-free cell
@@ -6816,6 +7009,7 @@ function renderAsignaturas(filtro){
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;min-width:150px">
           <span class="ac-estado"><span style="width:7px;height:7px;border-radius:50%;background:${stDot}"></span>${statusDisplay}</span>
           ${alertaHTML}
+          ${salidaPendiente(a)?`<span title="Completada: su correo de entrega a UIDE espera la revisión de Calidad de salida" style="font-size:10px;font-weight:700;color:#1d4ed8;background:#dbeafe;padding:2px 8px;border-radius:99px">📦 Espera calidad de salida</span>`:''}
           ${esVencida(a)?`<span title="Pasó el tope de fábrica: lanzamiento menos ${TOPE_HABILES} días hábiles (lo que necesita la carga en Canvas). Va primero en la cola." style="font-size:10px;font-weight:700;color:#b91c1c;background:rgba(239,68,68,.12);padding:2px 8px;border-radius:99px">VENCIDA · tope ${fmtFecha(fechaTopeFabrica(a.fechaLimite))}</span>`:''}
           ${[[false,'Diseño'],[true,'Video']].filter(([v])=>frenteFaltaCierre(a,v)).map(([v,lbl])=>`<span title="${lbl}: le falta ${faltaCierreFrente(a,v).join(' · ').replace(/"/g,'&quot;')}" style="font-size:11px;font-weight:600;color:#b45309">${lbl} listo · falta su cierre</span>`).join('')}
           ${(a.status!=='Completada' && progAsig(a)===100 && !cierreCompletoAsig(a))?`<span title="Todo el avance está listo; falta para cerrarla: ${faltaCierreTexto(a)}" style="font-size:10px;font-weight:700;color:#b45309;background:rgba(217,119,6,.14);padding:2px 8px;border-radius:99px">FALTA CIERRE</span>`:''}
@@ -6884,7 +7078,7 @@ function renderAsignaturas(filtro){
         </div>
         <div id="unit-${a.id}-cierre" class="form-section" style="display:none">
           <div class="ind-title" style="margin-bottom:6px">Cierre de diseño</div>
-          <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Banner y 5 puntos de revisión. Cuando diseño y video tengan su cierre completo, la asignatura se cierra sola y sale el correo a UIDE.</div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Banner y 5 puntos de revisión. Cuando diseño y video tengan su cierre completo, la asignatura se cierra sola; el correo a UIDE sale cuando Calidad apruebe la salida.</div>
           <div class="asset-chk${bannerHechoAsig(a)?' done':''}" style="cursor:default;margin-bottom:14px">
             <input type="checkbox" ${bannerHechoAsig(a)?'checked':''} disabled style="cursor:default;opacity:.7">
             <span>Banner <span style="font-size:11px;color:var(--muted)">(se completa con el timer “Creación de banner”)</span></span>
@@ -6893,7 +7087,7 @@ function renderAsignaturas(filtro){
         </div>
         <div id="unit-${a.id}-cierrev" class="form-section" style="display:none">
           <div class="ind-title" style="margin-bottom:6px">Cierre de video</div>
-          <div style="font-size:11px;color:var(--muted);margin-bottom:10px">4 puntos de revisión. Cuando diseño y video tengan su cierre completo, la asignatura se cierra sola y sale el correo a UIDE.</div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:10px">4 puntos de revisión. Cuando diseño y video tengan su cierre completo, la asignatura se cierra sola; el correo a UIDE sale cuando Calidad apruebe la salida.</div>
           ${_revisionFrenteHTML(a,'video')}
         </div>
         <div id="unit-${a.id}-global" class="form-section" style="display:none">
@@ -9365,6 +9559,7 @@ async function cargarDesdeSheets(){
     try{ await cargarTiempoExtra(); }catch(e){ console.log('[TIEMPO EXTRA] error:', e); }
     try{ await cargarComplejidad(); }catch(e){ console.log('[COMPLEJIDAD] error:', e); }
     try{ if(await cargarCalidadEntrada()) calSanar(); calActualizarBadge(); }catch(e){ console.log('[CALIDAD] error:', e); }
+    try{ if(await cargarCalidadSalida() && emailsCargoOk){ STATE.asignaturas.filter(a=>a.status==='Completada' && salidaAprobada(a) && a.link && !yaSeEnvioEmail(a.id)).forEach(a=>enviarEmailCompletada(a)); } }catch(e){ console.log('[CALIDAD SALIDA] error:', e); }
     if(actualizado){
       // Check all asignaturas for auto-completion (catches ones completed before this feature)
       let alguienCompletado = false;
@@ -9574,7 +9769,7 @@ const PQ_FABRICA = [
   {cat:'⏱ Timers y estados', q:'¿Qué es una materia Vencida?', a:'Una materia que pasó su tope de fábrica (lanzamiento menos 10 días hábiles, lo que necesita la carga en Canvas) sin completarse. Se marca con «VENCIDA» y va primero en la cola.', ir:'ingreso', kw:'vencida vencidas tope fecha'},
   {cat:'⏱ Timers y estados', q:'¿Me pueden quitar una materia si no prendo el timer?', a:'No. La materia que ya empezaste es tuya hasta terminarla: la regla «Sin movimiento», que la pasaba a otra persona, se apagó el 5 de noviembre de 2026. Solo una materia reservada que aún no empiezas puede pasar a otra persona si llega algo más urgente. Igual, el plazo corre aunque no prendas el timer.', ir:'cola', kw:'sin movimiento reasigna quitar quitan quita pasa otra persona prendo timer reservada'},
 
-  {cat:'📦 Cierre y entrega', q:'¿Por qué no salió el correo a UIDE?', a:'El correo sale solo cuando la materia pasa a Completada (todos los entregables y el cierre completo) y tiene registrado el enlace del curso. Si las dos cosas están y no salió, avisa a coordinación.', ir:'entrega', kw:'correo email uide salio sale envio enlace link curso'},
+  {cat:'📦 Cierre y entrega', q:'¿Por qué no salió el correo a UIDE?', a:'Desde el 14/12/2026, el correo sale cuando la materia está Completada (todos los entregables y el cierre completo), tiene registrado el enlace del curso y Calidad aprobó la salida en la pestaña «Calidad de salida». Si Calidad dejó un comentario, la materia espera hasta que se ajuste y se apruebe.', ir:'entrega', kw:'correo email uide salio sale envio enlace link curso'},
   {cat:'📦 Cierre y entrega', q:'¿Qué se revisa al cargar a Canvas?', a:'Un checklist de 8 puntos: maquetación por clase, estructura según la matriz, resultados de aprendizaje, quizzes, Qué hemos aprendido, conclusiones, nombres y que enlaces y videos abran.', ir:'canvas', kw:'canvas cargue cargar montar checklist'},
 
   {cat:'📁 Archivos', q:'¿Dónde están los fondos por clase?', a:'En el banco de imágenes: vino para la Clase 1, beige para la Clase 2 y negro para la Clase 3.', ir:'recursos', kw:'fondos fondo clase colores color banco imagenes'}
@@ -9740,7 +9935,7 @@ const _PQ_RESPUESTAS = [
   // Proceso completo
   [q=>/(proceso|flujo|pasos|ciclo|como funciona|de principio a fin|hasta que se envia|hasta que se entrega)/.test(q) && !/\b(cuantas|cuantos)\b/.test(q),
    ()=>({ titulo:'🔄 El proceso de una materia',
-     html:'<ol class="pq-ul"><li><b>Llega de instruccional</b> y coordinación la registra en <i>Nueva asignatura</i> (con su fecha de lanzamiento).</li><li><b>Calidad de entrada</b>: se revisa con la pauta de 9 puntos; si falla algo, vuelve a instruccional.</li><li><b>Cola</b>: el dashboard la asigna sola, por urgencia, a quien se libere (o queda pre-asignada).</li><li><b>Producción</b>: diseño y video trabajan en paralelo, cada uno con sus timers. Cada tarea completada marca su entregable.</li><li><b>Cierre</b>: diseño hace el banner y su Cierre Diseño (5 puntos); video su Cierre Video (4 puntos).</li><li><b>Cargue a Canvas</b>: se monta la materia, se revisa con el checklist de 8 puntos y se registra el enlace del curso.</li><li><b>Entrega</b>: con todo completo, la materia pasa sola a <i>Completada</i> y sale el correo a UIDE.</li></ol><div style="margin-top:6px"><a class="pq-ir" href="'+PQ_PORTAL_URL+'" target="_blank" rel="noopener">Ver el proceso paso a paso en el portal de la Fábrica ↗</a></div>' })],
+     html:'<ol class="pq-ul"><li><b>Llega de instruccional</b> y coordinación la registra en <i>Nueva asignatura</i> (con su fecha de lanzamiento).</li><li><b>Calidad de entrada</b>: se revisa con la pauta de 9 puntos; si falla algo, vuelve a instruccional.</li><li><b>Cola</b>: el dashboard la asigna sola, por urgencia, a quien se libere (o queda pre-asignada).</li><li><b>Producción</b>: diseño y video trabajan en paralelo, cada uno con sus timers. Cada tarea completada marca su entregable.</li><li><b>Cierre</b>: diseño hace el banner y su Cierre Diseño (5 puntos); video su Cierre Video (4 puntos).</li><li><b>Cargue a Canvas</b>: se monta la materia, se revisa con el checklist de 8 puntos y se registra el enlace del curso.</li><li><b>Entrega</b>: con todo completo, la materia pasa sola a <i>Completada</i>.</li><li><b>Calidad de salida</b>: Calidad confirma los puntos de los cierres y el enlace del curso; al aprobar, sale el correo a UIDE.</li></ol><div style="margin-top:6px"><a class="pq-ir" href="'+PQ_PORTAL_URL+'" target="_blank" rel="noopener">Ver el proceso paso a paso en el portal de la Fábrica ↗</a></div>' })],
   // Materias por recibir de instruccional (Cronograma que aún no entra a la Fábrica)
   [q=>/(falta|faltan|pendiente|no han llegado|no ha llegado|sin recibir|por recibir|no han ingresado)/.test(q) && /(recib|instruccional|lleg|ingres)/.test(q),
    async q=>{
