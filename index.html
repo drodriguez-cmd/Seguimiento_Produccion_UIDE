@@ -272,6 +272,14 @@ textarea{resize:vertical;min-height:70px}
 .asig-resumen-body{padding:12px 20px 4px;border-bottom:1px solid var(--border)}
 .asig-general{padding:14px 20px 8px}
 .cx-box{margin:0 0 14px}
+.yo-btn{font:inherit;font-size:12px;font-weight:600;color:#be185d;background:#fdf2f8;border:1px solid #f9a8c4;border-radius:99px;padding:5px 12px;cursor:pointer;white-space:nowrap}
+.yo-btn:hover{background:#fce7f3}
+.yo-btn.set{color:var(--text);background:#fff;border-color:var(--border2)}
+.yo-panel{position:fixed;z-index:1000;width:260px;max-height:420px;overflow:auto;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,.14);padding:8px}
+.yo-panel .yo-g{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;padding:8px 8px 4px}
+.yo-panel button{display:flex;width:100%;align-items:center;gap:8px;text-align:left;font:inherit;font-size:13px;padding:7px 8px;border:0;background:none;border-radius:8px;cursor:pointer;color:var(--text)}
+.yo-panel button:hover{background:var(--bg3)}
+.yo-panel button.on{background:#fdf2f8;color:#be185d;font-weight:600}
 .cx-grid{display:grid;grid-template-columns:1.7fr 1fr;gap:12px}
 .cx-opc{font-size:11px;color:var(--muted);margin-left:8px;font-style:italic}
 @media (max-width:900px){.cx-grid{grid-template-columns:1fr}}
@@ -630,7 +638,11 @@ textarea{resize:vertical;min-height:70px}
       <div class="card">
         <div class="card-head">
           <span class="card-title">Timers activos</span>
-          <div class="live-badge"><div class="live-dot"></div>Live</div>
+          <div style="display:flex;align-items:center;gap:10px;position:relative">
+            <button type="button" id="yo-btn" class="yo-btn" onclick="yoToggle(event)" title="Elige tu nombre: el dashboard lo recordará en este navegador">👤 ¿Quién eres?</button>
+            <div id="yo-panel" class="yo-panel" style="display:none"></div>
+            <div class="live-badge"><div class="live-dot"></div>Live</div>
+          </div>
         </div>
         <div style="padding:0 16px 14px">
         <div class="tr-sec" style="color:var(--text)">💻 En este navegador</div>
@@ -1038,7 +1050,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026121503;
+const DASHBOARD_VERSION = 2026121505;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -1646,7 +1658,9 @@ function renderCelulasDir(){
       ? `<div style="font-size:11px;color:#a855f7;margin-top:2px;font-weight:500">✅🎬 Diseño listo, esperando video: ${esperandoVideo.map(a=>a.nombre).join(' · ')}</div>`
       : '';
 
-    return `<div style="display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--border);opacity:${activaEnEquipo||terminandoAntesDePausa?1:.55}">
+    // 15-dic-2026 (Juan Diego): orden En cierre → En producción → Libre → Pausado; a igual estado, más checks arriba
+    const _rk = asigActiva ? 1 : cierre ? 0 : !activaEnEquipo ? 3 : 2;
+    return { rk:_rk, ck:(cierre && !asigActiva) ? avCierre.hechos : dHechos, pc:pct, html:`<div style="display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--border);opacity:${activaEnEquipo||terminandoAntesDePausa?1:.55}">
       <div style="width:12px;height:12px;border-radius:50%;background:${cfg.color};flex-shrink:0"></div>
       <div style="flex:1;min-width:0">
         <div style="font-size:13px;font-weight:600">${cfg.label}</div>
@@ -1666,8 +1680,8 @@ function renderCelulasDir(){
       ${_colDias(dias, diasVencida, 'Tiempo transcurrido de su diseño en días hábiles (igual que en la pestaña Tiempos)')}
       ${_colProm(_promEntrega(cfg.label, false))}
       <div style="padding:3px 10px;border-radius:99px;font-size:11px;font-weight:600;background:${statusBg};color:${statusColor};flex-shrink:0">${statusLabel}</div>
-    </div>`;
-  }).join('');
+    </div>` };
+  }).sort((x,y)=> (x.rk-y.rk) || (y.ck-x.ck) || (y.pc-x.pc)).map(x=>x.html).join('');
 
   // Video cell — con la misma información que diseño (6-nov-2026, Juan Diego): en qué materia está avanzando, avance de
   // sus videos, días transcurridos (igual que en Tiempos), cierre y un estado claro (En producción / Por arrancar /
@@ -1733,7 +1747,8 @@ function renderCelulasDir(){
     const esperandoDisenoTxt = esperandoDiseno.length>0
       ? `<div style="font-size:11px;color:#a855f7;margin-top:2px;font-weight:500">✅🎨 Video listo, esperando diseño: ${esperandoDiseno.map(a=>a.nombre).join(' · ')}</div>`
       : '';
-    return `<div style="display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--border);opacity:${activaEnEquipoV?1:.55}">
+    const _rkV = !activaEnEquipoV ? 3 : P ? 1 : cierreV ? 0 : (_apoyoD ? 1 : 2);
+    return { rk:_rkV, ck:(cierreV && !P) ? avC.hechos : hechos, pc:pct, html:`<div style="display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--border);opacity:${activaEnEquipoV?1:.55}">
       <div style="width:12px;height:12px;border-radius:50%;background:#2563eb;flex-shrink:0"></div>
       <div style="flex:1;min-width:0">
         <div style="font-size:13px;font-weight:600">🎬 ${persona}</div>
@@ -1755,8 +1770,8 @@ function renderCelulasDir(){
       ${_colDias(diasTxt, vencida, 'Tiempo transcurrido de sus videos en días hábiles (igual que en la pestaña Tiempos)')}
       ${_colProm(_promEntrega(persona, true))}
       <div style="padding:3px 10px;border-radius:99px;font-size:11px;font-weight:600;background:${stBg};color:${stCol};flex-shrink:0">${stLbl}</div>
-    </div>`;
-  }).join('');
+    </div>` };
+  }).sort((x,y)=> (x.rk-y.rk) || (y.ck-x.ck) || (y.pc-x.pc)).map(x=>x.html).join('');
 
   // Cola
   const colaAsigs = todas.filter(a=>a.status==='En espera').sort(compararDiseno);
@@ -2355,7 +2370,7 @@ function _avFaltan(a, esVideo){
 // Privacidad: solo se muestra si este navegador sabe quién es la persona (el nombre que eligió en Timers en vivo o en
 // "Soy:"), y solo con SUS filas. Sin nombre elegido, o si el nombre es de coordinación, no sale nada. Nunca se
 // muestra el atraso de otra persona.
-function _yoNombre(){ try{ return localStorage.getItem('timerPersona') || localStorage.getItem('revisorNombre') || ''; }catch(e){ return ''; } }
+function _yoNombre(){ try{ return localStorage.getItem('yoNombre') || localStorage.getItem('timerPersona') || localStorage.getItem('revisorNombre') || ''; }catch(e){ return ''; } }
 let _recPlazoMem = { t:0, html:null, yo:'' };
 function _recordatoriosPlazoDe(yo){
   // Nombre completo obligatorio: con solo "Juliana" o "Alejandra" no se sabe cuál de las dos es, y no se muestra nada
@@ -6106,6 +6121,45 @@ function _frenteDePersona(nombre){
   if(g.video.some(n=>_mismaPersonaAus(n,nombre))) return 'video';
   return '';
 }
+// ══ ¿QUIÉN ERES? (15-dic-2026, Juan Diego) ══ Botón en Timers en vivo: cada persona elige su nombre una vez y el dashboard lo
+// recuerda en este navegador. Con eso se llenan solos "Nombre de la persona" (timers), su pestaña en Asignaturas y el
+// nombre en "Revisa" y en Comentarios. Se puede cambiar cuando se quiera desde el mismo botón.
+function yoPintarBoton(){
+  const b=document.getElementById('yo-btn'); if(!b) return;
+  let yo=''; try{ yo=localStorage.getItem('yoNombre')||''; }catch(e){}
+  b.textContent = yo ? '👤 '+yo+' ▾' : '👤 ¿Quién eres?';
+  b.classList.toggle('set', !!yo);
+}
+function yoToggle(ev){
+  if(ev) ev.stopPropagation();
+  const p=document.getElementById('yo-panel'); if(!p) return;
+  if(p.style.display!=='none'){ p.style.display='none'; return; }
+  let yo=''; try{ yo=localStorage.getItem('yoNombre')||''; }catch(e){}
+  const g=_personasTimer();
+  const it=n=>`<button type="button" class="${n===yo?'on':''}" onclick="yoElegir(this.dataset.n)" data-n="${_cEsc(n)}">${n===yo?'✓ ':''}${_cEsc(n)}</button>`;
+  p.innerHTML=`<div class="yo-g">🎨 Diseño</div>${g.diseno.map(it).join('')}<div class="yo-g">🎬 Video</div>${g.video.map(it).join('')}<div class="yo-g">🤝 Coordinación y apoyo</div>${g.apoyo.map(it).join('')}`
+    +(yo?`<div style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px"><button type="button" onclick="yoElegir('')" style="color:var(--muted)">No soy ${_cEsc(yo)} · quitar</button></div>`:'');
+  const r=document.getElementById('yo-btn').getBoundingClientRect();
+  p.style.top=Math.round(r.bottom+6)+'px'; p.style.left=Math.max(8,Math.round(r.right-260))+'px';
+  p.style.maxHeight=Math.max(220, Math.min(460, window.innerHeight-r.bottom-20))+'px';
+  p.style.display='block';
+}
+window.addEventListener('scroll', ()=>{ const p=document.getElementById('yo-panel'); if(p) p.style.display='none'; }, true);
+document.addEventListener('click', e=>{ const p=document.getElementById('yo-panel'); if(p && p.style.display!=='none' && !p.contains(e.target) && e.target.id!=='yo-btn') p.style.display='none'; });
+function yoElegir(n){
+  try{
+    if(n){ localStorage.setItem('yoNombre', n); localStorage.setItem('timerPersona', n); localStorage.setItem('revisorNombre', n);
+      if((typeof CAL_REVISORES!=='undefined' && CAL_REVISORES.includes(n)) || (typeof SALIDA_APRUEBAN!=='undefined' && SALIDA_APRUEBAN.includes(n))) localStorage.setItem('calidadUsuario', n); }
+    else localStorage.removeItem('yoNombre');
+  }catch(e){}
+  const p=document.getElementById('yo-panel'); if(p) p.style.display='none';
+  yoPintarBoton();
+  if(n){
+    const tn=document.getElementById('t-nombre'); if(tn){ _llenarSelectPersonas(tn, n); try{ onPersonaTimerChange(); }catch(e){} }
+    try{ _asigAutoPersona=false; _asigCelula='all'; }catch(e){}
+    toast('Listo, '+n.split(' ')[0]+': el dashboard te reconocerá en este navegador');
+  }
+}
 // Al elegir el nombre: se recuerda en este navegador y se ponen solos el rol y la ubicación (se pueden cambiar).
 function _aplicarRolDePersona(){
   const n=document.getElementById('t-nombre')?.value||''; if(!n) return;
@@ -6518,7 +6572,7 @@ function renderTimers(){
   // Cargar ubicación guardada del usuario
   obtenerUbicacion();
   // Listas de nombres (se recuerda el último elegido en este navegador)
-  try{ const tn=document.getElementById('t-nombre'); _llenarSelectPersonas(tn, tn && tn.value ? tn.value : (localStorage.getItem('timerPersona')||'')); _llenarSelectPersonas(document.getElementById('m-nombre')); }catch(e){}
+  try{ const tn=document.getElementById('t-nombre'); _llenarSelectPersonas(tn, tn && tn.value ? tn.value : (localStorage.getItem('yoNombre')||localStorage.getItem('timerPersona')||'')); yoPintarBoton(); _llenarSelectPersonas(document.getElementById('m-nombre')); }catch(e){}
   
   // Poblar datalist de búsqueda de asignaturas (buscador en vez de lista desplegable larga)
   // Las listas de 180 asignaturas solo se reconstruyen si la lista cambió (antes, en cada dibujo; además
@@ -6858,7 +6912,7 @@ function renderAsignaturas(filtro){
   if(!_asigAutoPersona){
     _asigAutoPersona = true;
     if(_asigCelula==='all' && !_asigQuery){
-      let yo=''; try{ yo = localStorage.getItem('timerPersona') || localStorage.getItem('revisorNombre') || ''; }catch(e){}
+      let yo=''; try{ yo = localStorage.getItem('yoNombre') || localStorage.getItem('timerPersona') || localStorage.getItem('revisorNombre') || ''; }catch(e){}
       const p = yo && _asigPersonasTabs().find(x=>x.f!=='antes' && _mismaPersonaAus(x.n, yo));
       if(p) _asigCelula = p.v;
     }
