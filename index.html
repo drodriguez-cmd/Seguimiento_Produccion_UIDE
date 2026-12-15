@@ -1038,7 +1038,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026121401;
+const DASHBOARD_VERSION = 2026121503;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -1387,7 +1387,8 @@ function _lanzTrasDibujar(){
   // 3-dic-2026 (Juan Diego): la primera vez, el mes en curso queda en la mitad de la fila
   const _mesHoy=_ymdLocal(new Date()).slice(0,7);
   const _primera = _lanzCentradoEn===null;
-  const on = (_primera && c.querySelector('.lanz-mes[data-mes="'+_mesHoy+'"]')) || c.querySelector('.lanz-mes[data-on="1"]');
+  // 15-dic-2026 (Juan Diego): en la mitad va el mes en el que se está trabajando (el elegido: el primero con algo por entregar)
+  const on = c.querySelector('.lanz-mes[data-on="1"]') || (_primera && c.querySelector('.lanz-mes[data-mes="'+_mesHoy+'"]'));
   if(on && c.clientWidth>0 && (_lanzCentrar || _lanzCentradoEn!==_lanzSelPintado)){
     _lanzCentrar=false; _lanzCentradoEn=_lanzSelPintado;
     { const cr=c.getBoundingClientRect(), r=on.getBoundingClientRect();
@@ -1793,7 +1794,7 @@ function renderCelulasDir(){
         <div style="background:#fff;border:1px solid var(--border);border-radius:var(--r2);overflow:hidden">
           <div style="padding:14px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
             <span style="font-family:var(--fhead);font-size:14px;font-weight:600">🎬 Célula de video</span>
-            <span style="font-size:11px;padding:2px 10px;border-radius:99px;background:rgba(37,99,235,.1);color:#2563eb">Independiente</span>
+            <span style="font-size:11px;padding:2px 10px;border-radius:99px;background:var(--bg3);color:var(--muted)">${VIDEO_PERSONAS.length} personas</span>
           </div>
           ${videoHTML}
         </div>
@@ -3670,7 +3671,9 @@ const METODO_2027 = {
                   'id1795002098089dhr7' /* Medicina del Trabajo · Juliana Zarate */, 'id17944823684876lcd' /* Didáctica de Lengua y Literatura · David */]
 };
 function es2027(a){
-  if(!a || a.tipo!=='celula' || !METODO_2027.personas.includes(a.celula) || METODO_2027.siguenCon2026.includes(a.id)) return false;
+  // 15-dic-2026 (Juan Diego): todo el equipo ya trabaja con la metodología 2027 → aplica a toda materia de producción,
+  // sin importar la persona. Siguen como 2026 solo las de siguenCon2026 y las completadas antes de METODO_2027.desde.
+  if(!a || a.tipo!=='celula' || METODO_2027.siguenCon2026.includes(a.id)) return false;
   if(a.status==='Completada'){ const fc=Date.parse(a.fechaCompletado||''); if(!isNaN(fc) && fc<METODO_2027.desde) return false; }
   return true;
 }
@@ -3680,7 +3683,7 @@ function totalDisenoAsig(a){ return clavesDisenoAsig(a).length*3; }
 // 12-dic-2026 (Juan Diego): "Cargue a Canvas" es un timer GENERAL (sin clase) de la metodología 2027: se sube el HTML a Canvas y se
 // revisa que funcione. No es un entregable (no marca casillas) ni es obligatorio para el cierre; su tiempo cuenta como diseño.
 const TAREAS_SOLO_2027 = ['Cargue a Canvas'];
-function tareasParaAsig(a, lista){ return es2027(a) ? (lista||[]).filter(t=>!TAREAS_GENIALLY_DISENO.includes(t)) : (lista||[]).filter(t=>!TAREAS_SOLO_2027.includes(t)); }
+function tareasParaAsig(a, lista){ return (a ? es2027(a) : true) ? (lista||[]).filter(t=>!TAREAS_GENIALLY_DISENO.includes(t)) : (lista||[]).filter(t=>!TAREAS_SOLO_2027.includes(t)); }
 function revLabel(a, k, lbl){ return (es2027(a) && REVISION_LBL_2027[k]) ? REVISION_LBL_2027[k] : lbl; }
 function disenoHechosAsig(a){ let n=0; const K=clavesDisenoAsig(a); ['u1','u2','u3'].forEach(u=>K.forEach(k=>{ if(a?.assets?.[u]?.[k]) n++; })); return n; }
 function videoHechosAsig(a){ return ['video_intro','video_profesor','geniallys_rda','video_c1','video_c2','video_c3'].filter(k=>a?.assets?.global?.[k]).length; }
@@ -8265,7 +8268,8 @@ function renderIndicadores(){
 // ════════════════════════════════════════════
 // CRONOGRAMA — plan (pestaña "Cronograma") vs realidad (Asignaturas del dashboard)
 // ════════════════════════════════════════════
-const CRONO_DESDE = '2026-10'; // primer mes que se muestra (YYYY-MM)
+const CRONO_DESDE = '2026-10';
+const CRONO_ANTES_DESDE = '2026-09'; // meses anteriores al cronograma de UIDE, armados con las asignaturas (solo en la página Cronograma) // primer mes que se muestra (YYYY-MM)
 
 const _cNormMem = new Map();
 function _cNorm(s){
@@ -8532,6 +8536,10 @@ function renderCronograma(){
 
   const hoy = _ymdLocal(new Date());
   const items = _cronoItems(hoy);
+  // 15-dic-2026 (Juan Diego): septiembre de 2026 (antes del cronograma de UIDE, que empieza en octubre) se arma con las
+  // asignaturas que tienen esa fecha de lanzamiento. Solo se muestra aquí: no entra en Operación, pronóstico ni Pregúntame.
+  STATE.asignaturas.filter(a=>/^\d{4}-\d{2}/.test(a.fechaLimite||'') && a.fechaLimite.slice(0,7)>=CRONO_ANTES_DESDE && a.fechaLimite.slice(0,7)<CRONO_DESDE)
+    .forEach(a=>items.push(_cClasificar({ id:'', prog:a.prog||'', materia:a.nombre, lanz:a.fechaLimite.slice(0,10), e0:'', e1:'', autor:'', estado:'', idAsig:a.id, espera:'', antes:true }, { m:a, score:1, pista:null }, hoy, categoriaAsig)));
   // Meses visibles: desde CRONO_DESDE y solo mientras tengan algo pendiente
   const porMes = {};
   items.forEach(r=>{ (porMes[r.mes] = porMes[r.mes] || []).push(r); });
@@ -8629,7 +8637,7 @@ function renderCronograma(){
     </div>
     <div style="display:flex;justify-content:flex-end;margin-bottom:18px"><button class="btn btn-sm" onclick="cargarCronograma(true)">↻ Recargar cronograma</button></div>
     ${alertaHTML}
-    <div style="font-size:15px;font-weight:700;margin:0 0 10px">${_cMesLabel(_cronoMes)} <span style="font-weight:400;color:var(--muted);font-size:12px">· asignaturas que los estudiantes deben tener este mes${nAtras?` · <b style="color:#b91c1c">${nAtras} sin ingresar y atrasada${nAtras!==1?'s':''}</b>`:''}${espMes.length?` · <span style="color:#4b5563">⏸ ${espMes.length} en espera (no cuentan)</span>`:''}</span></div>
+    <div style="font-size:15px;font-weight:700;margin:0 0 10px">${_cMesLabel(_cronoMes)} <span style="font-weight:400;color:var(--muted);font-size:12px">· asignaturas que los estudiantes deben tener este mes${_cronoMes<CRONO_DESDE?' · antes del cronograma de UIDE: se arma con las asignaturas que tienen esta fecha de lanzamiento':''}${nAtras?` · <b style="color:#b91c1c">${nAtras} sin ingresar y atrasada${nAtras!==1?'s':''}</b>`:''}${espMes.length?` · <span style="color:#4b5563">⏸ ${espMes.length} en espera (no cuentan)</span>`:''}</span></div>
     <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px">${tiles}</div>
     <div class="card" style="margin-bottom:20px"><div style="overflow-x:auto"><table>
       <thead><tr><th>Asignatura</th><th>Programa</th><th>Se lanza</th><th>Debía ingresar</th><th>Ingresó</th><th>Puntualidad</th><th>Entrega límite</th><th>Estado</th></tr></thead>
@@ -9021,7 +9029,8 @@ function renderTiempos(){
     return;
   }
   const fmtFechaHora = ms => new Date(ms).toLocaleString('es-CO',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
-  const activas0 = filas.filter(f=>!f.completo && !f.espera).sort((a,b)=> (b.fechaVencida-a.fechaVencida) || (b.sobreObjetivo-a.sobreObjetivo) || (b.diasProduccion-a.diasProduccion));
+  // 15-dic-2026 (Juan Diego): primero diseño y después video; dentro de cada frente, por fecha esperada de término (la más próxima arriba)
+  const activas0 = filas.filter(f=>!f.completo && !f.espera).sort((a,b)=> ((a.esVideo?1:0)-(b.esVideo?1:0)) || ((+a.fechaEsperada||0)-(+b.fechaEsperada||0)) || (b.diasProduccion-a.diasProduccion));
   // Cada fila "en espera por atraso" va justo debajo de la materia atrasada que la frena (misma persona y frente)
   const enEspera = filas.filter(f=>f.espera), activas = [];
   // En cadena (27-nov-2026): cada espera va debajo de la que la frena, y así sucesivamente
