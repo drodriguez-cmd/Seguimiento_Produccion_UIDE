@@ -1050,7 +1050,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026121505;
+const DASHBOARD_VERSION = 2026121601;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -4430,6 +4430,83 @@ function salActualizarBadge(){
 function salSetFiltro(f){ _salFiltro=f; renderSalida(); }
 function salAbrir(id){ _salVista=id; renderSalida(); try{ window.scrollTo(0,0); }catch(e){} }
 function salVolver(){ _salVista=null; renderSalida(); }
+// ── Personas de la materia, Teams, Claude y «ya se corrigió» (16-dic-2026, sugerencias de Cristina) ──
+function _salPersonas(a){
+  const cfg=CELULA_CFG[a.celula]||{}, lid=CELULA_LIDERES[a.celula]||{};
+  const dn=lid.nombre||cfg.disenador||cfg.label||'';
+  const de=lid.email||EQUIPO_EMAILS[dn]||EQUIPO_EMAILS[cfg.disenador]||'';
+  const vn=a.videoPersona||'';
+  return { diseno:{ nombre:dn, email:de }, video:{ nombre:vn, email:EQUIPO_EMAILS[vn]||'' } };
+}
+function _salPersonasHTML(a){
+  const p=_salPersonas(a);
+  return `<div style="font-size:11px;color:var(--muted);margin-top:4px">🎨 Diseño: <b style="color:var(--text)">${_cEsc(p.diseno.nombre||'sin asignar')}</b> · 🎬 Video: <b style="color:var(--text)">${_cEsc(p.video.nombre||'sin asignar')}</b></div>`;
+}
+let _salPara={};   // asigId -> {diseno:bool, video:bool} elegidos para el mensaje de Teams
+function _salParaDe(a){
+  if(_salPara[a.id]) return _salPara[a.id];
+  const x=salidaDe(a.id), falt=salidaPuntos(a).filter(([k])=>!(x.puntos||[]).includes(k));
+  const d=falt.some(([,fr])=>fr==='Diseño'), v=falt.some(([,fr])=>fr==='Video');
+  return (d||v)?{ diseno:d, video:v }:{ diseno:true, video:true };
+}
+function salTogglePara(id,fr){
+  const a=STATE.asignaturas.find(x=>x.id===id); if(!a) return;
+  const p=Object.assign({},_salParaDe(a)); p[fr]=!p[fr]; _salPara[id]=p;
+  const el=document.getElementById('sal-com-'+id), t=el?el.value:''; renderSalida();
+  const e2=document.getElementById('sal-com-'+id); if(e2) e2.value=t;
+}
+function _salMensajeTeams(a, texto, dest, conPuntos){
+  const x=salidaDe(a.id), frs=dest.map(d=>d.fr);
+  const falt=salidaPuntos(a).filter(([k,fr])=>!(x.puntos||[]).includes(k) && frs.some(f=>(f==='diseno'&&fr==='Diseño')||(f==='video'&&fr==='Video')));
+  const saludo=dest.length?'Hola '+dest.map(d=>String(d.nombre).split(' ')[0]).join(' y ')+',':'Hola,';
+  let m=saludo+' en la revisión de Calidad de salida de «'+a.nombre+'»'+(a.prog?' ('+a.prog+')':'')+' encontré esto:\n\n'+texto;
+  if(conPuntos && falt.length) m+='\n\nPuntos de su parte que aún no puedo confirmar:\n'+falt.map(([,fr,l])=>'• ['+fr+'] '+l).join('\n');
+  const c=_linkSeguro(a.link); if(c) m+='\n\nCarpeta: '+c;
+  return m+'\n\nCuando lo ajusten, me avisan por aquí. ¡Gracias!';
+}
+function _salUrlTeams(dest, a, texto){
+  const base='https://teams.microsoft.com/l/chat/0/0?users='+dest.map(d=>encodeURIComponent(d.email)).join(',')
+    +(dest.length>1?'&topicName='+encodeURIComponent('Calidad de salida · '+a.nombre):'');
+  // El enlace de Teams no admite textos muy largos: primero con los puntos pendientes, si no cabe sin ellos
+  for(const conPuntos of [true,false]){ const msg=_salMensajeTeams(a,texto,dest,conPuntos); const u=base+'&message='+encodeURIComponent(msg); if(u.length<1900) return { url:u, msg }; }
+  return { url:base, msg:_salMensajeTeams(a,texto,dest,true) };
+}
+async function salTeams(id){
+  const a=STATE.asignaturas.find(x=>x.id===id); if(!a) return;
+  const u=calUsuario(); if(!SALIDA_APRUEBAN.includes(u)){ toast('Elige tu nombre (Cristina, Juan Diego o Derly)'); return; }
+  const el=document.getElementById('sal-com-'+id); const texto=String(el&&el.value||'').trim();
+  if(!texto){ toast('Escribe el comentario antes de enviarlo'); return; }
+  const P=_salPersonas(a), sel=_salParaDe(a), dest=[];
+  if(sel.diseno && P.diseno.email) dest.push(Object.assign({fr:'diseno'},P.diseno));
+  if(sel.video && P.video.email && P.video.email!==P.diseno.email) dest.push(Object.assign({fr:'video'},P.video));
+  if(!dest.length){ toast('Elige a quién enviarlo (y que tenga correo registrado)'); return; }
+  // La ventana se abre antes de guardar: si se abre después de esperar al Sheet, el navegador la bloquea
+  const t=_salUrlTeams(dest, a, texto);
+  try{ if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t.msg).catch(()=>{}); }catch(e){}
+  let w=null; try{ w=window.open(t.url,'_blank'); }catch(e){}
+  const ok=await salComentar(id, true);
+  if(!ok) return;
+  toast(w?'Comentario guardado. Se abrió Teams: si el mensaje no aparece escrito, pégalo con Ctrl+V (Cmd+V en Mac)':'Comentario guardado. El navegador bloqueó la ventana de Teams: el mensaje quedó copiado, pégalo en Teams');
+}
+function salPrepararClaude(id){
+  const a=STATE.asignaturas.find(x=>x.id===id); if(!a) return;
+  const P=_salPersonas(a), x=salidaDe(id);
+  const txt='DASHBOARD_FABRICA · CALIDAD DE SALIDA\nasignatura_id: '+a.id+'\nasignatura: '+a.nombre+'\nprograma: '+(a.prog||'')+'\nlanzamiento: '+(a.fechaLimite||'')+'\nmetodologia: '+(es2027(a)?'2027':'2026')
+    +(_linkSeguro(a.link)?'\ncarpeta: '+_linkSeguro(a.link):'')+'\ndiseño: '+(P.diseno.nombre||'')+'\nvideo: '+(P.video.nombre||'')
+    +'\npuntos_de_salida:\n'+salidaPuntos(a).map(([k,fr,l])=>'- ['+fr+'] '+l+((x.puntos||[]).includes(k)?' (ya confirmado)':'')).join('\n')
+    +'\n\nRevisa en la carpeta lo que se pueda comprobar de estos puntos y dime, punto por punto, cuáles están bien y cuáles debo revisar a mano.';
+  const ok=()=>toast('Copiado. Pégalo en el chat de Claude junto con la carpeta de la materia');
+  try{ if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(ok,()=>calCopiarAlterno(txt,ok)); return; } }catch(e){}
+  calCopiarAlterno(txt,ok);
+}
+async function salCorregida(id){
+  const a=STATE.asignaturas.find(x=>x.id===id); if(!a || !salidaPendiente(a)) return;
+  if(!confirm('¿Marcar «'+a.nombre+'» como corregida? Calidad la verá como «Corregida · re-revisar».')) return;
+  const quien=calUsuario()||localStorage.getItem('yoNombre')||'Equipo';
+  const x=Object.assign({}, salidaDe(id), { estado:'Lista para re-revisar', revisor:quien, fecha:new Date().toISOString() });
+  const ok=await _salGuardar(a,x); renderSalida();
+  toast(ok?'Listo: queda para re-revisar':'No se pudo guardar en el Sheet; se reintenta al volver a marcar');
+}
 function renderSalida(){
   const el=document.getElementById('salida-content'); if(!el) return;
   salActualizarBadge();
@@ -4447,6 +4524,7 @@ function _salBarra(){
 function _salBadge(a){
   const x=salidaDe(a.id);
   if(x.estado==='Aprobada') return yaSeEnvioEmail(a.id)?'<span style="font-size:11px;font-weight:700;color:#15803d;background:#dcfce7;padding:3px 10px;border-radius:99px">✓ Aprobada · correo enviado</span>':'<span style="font-size:11px;font-weight:700;color:#92400e;background:#fef3c7;padding:3px 10px;border-radius:99px">Aprobada · correo por confirmar</span>';
+  if(x.estado==='Lista para re-revisar') return '<span style="font-size:11px;font-weight:700;color:#7c2d12;background:#ffedd5;padding:3px 10px;border-radius:99px">Corregida · re-revisar</span>';
   if(x.comentario && x.estado==='Con comentario') return '<span style="font-size:11px;font-weight:700;color:#b91c1c;background:#fee2e2;padding:3px 10px;border-radius:99px">Con comentario</span>';
   if((x.puntos||[]).length) return '<span style="font-size:11px;font-weight:700;color:#1d4ed8;background:#dbeafe;padding:3px 10px;border-radius:99px">En revisión</span>';
   return '<span style="font-size:11px;font-weight:700;color:#475569;background:#f1f5f9;padding:3px 10px;border-radius:99px">Sin revisar</span>';
@@ -4464,12 +4542,12 @@ function _salListaHTML(){
   const tabla=filas.length?`<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">
     <thead><tr style="text-align:left;font-size:11px;color:var(--muted)"><th style="padding:10px 14px">Materia</th><th style="padding:10px 14px">Completada</th><th style="padding:10px 14px">Puntos confirmados</th><th style="padding:10px 14px">Estado de la salida</th><th style="padding:10px 14px">Días hábiles esperando</th><th style="padding:10px 14px"></th></tr></thead>
     <tbody>${filas.map(a=>{ const x=salidaDe(a.id), P=salidaPuntos(a), ok=P.filter(([k])=>(x.puntos||[]).includes(k)).length, pe=salidaPendiente(a), dias=pe?calDiasHabiles(a.fechaCompletado):null;
-      return `<tr><td style="${celda}"><div style="font-weight:600">${_cEsc(a.nombre)}</div><div style="font-size:11px;color:var(--muted)">${_cEsc(a.prog||'')}${a.fechaLimite?' · lanza '+_cFmt(a.fechaLimite).slice(0,5):''}${es2027(a)?' · metodología 2027':''}</div><div style="margin-top:5px">${_calCarpetaHTML(a)}</div></td>
+      return `<tr><td style="${celda}"><div style="font-weight:600">${_cEsc(a.nombre)}</div><div style="font-size:11px;color:var(--muted)">${_cEsc(a.prog||'')}${a.fechaLimite?' · lanza '+_cFmt(a.fechaLimite).slice(0,5):''}${es2027(a)?' · metodología 2027':''}</div>${_salPersonasHTML(a)}<div style="margin-top:5px">${_calCarpetaHTML(a)}</div></td>
         <td style="${celda}">${a.fechaCompletado?fmtFecha(a.fechaCompletado):'—'}</td>
         <td style="${celda}">${ok} de ${P.length}</td>
         <td style="${celda}">${_salBadge(a)}${x.revisor?`<div style="font-size:11px;color:var(--muted);margin-top:3px">${_cEsc(x.revisor)}</div>`:''}</td>
         <td style="${celda}">${pe?`<span style="font-weight:${dias>=1?'700':'400'};color:${dias>=1?'#b91c1c':'inherit'}">${dias} día${dias===1?'':'s'}</span>`:'—'}</td>
-        <td style="${celda};text-align:right"><button class="btn btn-sm ${pe?'btn-primary':''}" onclick="salAbrir('${a.id}')">${pe?'Revisar':'Ver registro'}</button></td></tr>`; }).join('')}</tbody></table></div>`
+        <td style="${celda};text-align:right;white-space:nowrap">${pe?`<button class="btn btn-sm" onclick="salPrepararClaude('${a.id}')">Preparar para Claude</button> `:''}<button class="btn btn-sm ${pe?'btn-primary':''}" onclick="salAbrir('${a.id}')">${pe?'Revisar':'Ver registro'}</button></td></tr>`; }).join('')}</tbody></table></div>`
     :`<div class="empty-state"><div class="empty-icon">📦</div><div class="empty-txt">${L.length?'No hay materias en este filtro.':'Todavía no hay materias completadas esperando la revisión de salida.'}</div></div>`;
   return `${_salBarra()}
   <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px">
@@ -4496,19 +4574,24 @@ function _salDetalleHTML(id){
   return `${_salBarra()}<button class="btn btn-sm" onclick="salVolver()" style="margin-bottom:14px">← Volver a Calidad de salida</button>
   <div style="background:#fff;border:1px solid var(--border);border-radius:var(--r2);padding:18px 20px">
     <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
-      <div><div style="font-family:var(--fhead);font-size:17px;font-weight:600">${_cEsc(a.nombre)}</div><div style="font-size:12px;color:var(--muted)">${_cEsc(a.prog||'')} · completada ${a.fechaCompletado?fmtFecha(a.fechaCompletado):'—'}${a.fechaLimite?' · lanza '+fmtFecha(a.fechaLimite):''}${es2027(a)?' · metodología 2027':''}</div><div style="margin-top:6px">${_calCarpetaHTML(a)}</div></div>
+      <div><div style="font-family:var(--fhead);font-size:17px;font-weight:600">${_cEsc(a.nombre)}</div><div style="font-size:12px;color:var(--muted)">${_cEsc(a.prog||'')} · completada ${a.fechaCompletado?fmtFecha(a.fechaCompletado):'—'}${a.fechaLimite?' · lanza '+fmtFecha(a.fechaLimite):''}${es2027(a)?' · metodología 2027':''}</div>${_salPersonasHTML(a)}<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${_calCarpetaHTML(a)}${pe?`<button class="btn btn-sm" onclick="salPrepararClaude('${a.id}')">Preparar para Claude</button>`:''}</div></div>
       <div>${_salBadge(a)}</div></div>
     <div class="ind-title" style="margin:16px 0 8px">Puntos de salida · ${marcados}/${P.length}</div>
     ${aviso?`<div style="font-size:12px;color:#b45309;margin-bottom:8px">${aviso}</div>`:''}
     <div style="display:flex;flex-direction:column;gap:6px">${filas}</div>
     ${pe?`<div class="ind-title" style="margin:18px 0 6px">Comentario para el equipo (si algo no está bien)</div>
       <textarea id="sal-com-${a.id}" maxlength="${COM_MAX}" placeholder="Qué hay que ajustar y dónde…" style="width:100%;min-height:64px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;box-sizing:border-box;font-family:inherit"></textarea>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:12px;color:var(--muted)">Enviar por Teams a:
+        ${[['diseno','🎨 Diseño'],['video','🎬 Video']].map(([fr,lb])=>{ const pp=_salPersonas(a)[fr], sel=_salParaDe(a)[fr];
+          return pp.nombre?`<label style="display:inline-flex;gap:6px;align-items:center;cursor:pointer;color:var(--text);white-space:nowrap;font-size:12px;margin:0"><input type="checkbox" style="width:auto;margin:0;flex:none" ${sel?'checked':''} ${pp.email?'':'disabled'} onchange="salTogglePara('${a.id}','${fr}')">${lb}: ${_cEsc(pp.nombre)}${pp.email?'':' <span style="color:#b45309">(sin correo)</span>'}</label>`:''; }).join('')}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
         <button class="btn btn-sm" ${puede?'':'disabled'} onclick="salComentar('${a.id}')">Guardar comentario</button>
+        <button class="btn btn-sm" ${puede?'':'disabled'} onclick="salTeams('${a.id}')" style="background:#4f46e5;color:#fff;border-color:#4f46e5">💬 Guardar y enviar por Teams</button>
         <span style="flex:1"></span>
         <button class="btn btn-primary" ${puede&&todos&&link&&!_salOcupado?'':'disabled'} onclick="salAprobar('${a.id}')">Aprobar y enviar correo a UIDE</button>
       </div>
-      <div style="font-size:11px;color:var(--muted);margin-top:6px">${todos?(link?'Todo confirmado: al aprobar sale el correo de entrega a UIDE.':'Falta registrar el enlace del curso para poder enviar el correo.'):'Para aprobar, confirma los '+P.length+' puntos.'} El comentario queda en la pestaña Comentarios de la materia; la materia sigue esperando hasta que alguien apruebe.</div>`
+      <div style="font-size:11px;color:var(--muted);margin-top:6px">${todos?(link?'Todo confirmado: al aprobar sale el correo de entrega a UIDE.':'Falta registrar el enlace del curso para poder enviar el correo.'):'Para aprobar, confirma los '+P.length+' puntos.'} El comentario queda en la pestaña Comentarios de la materia; la materia sigue esperando hasta que alguien apruebe. «Enviar por Teams» guarda el comentario y abre el chat con quien hizo cada parte, con el mensaje ya escrito.</div>
+      ${x.estado==='Con comentario'?`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:10px 12px;border:1px dashed var(--border);border-radius:10px"><button class="btn btn-sm" onclick="salCorregida('${a.id}')">✔ Ya se corrigió · lista para re-revisar</button><span style="font-size:11px;color:var(--muted)">Opcional: lo puede marcar quien corrigió o Calidad cuando le avisen por Teams.</span></div>`:''}`
     :`<div style="font-size:12px;color:var(--muted);margin-top:14px">${x.estado==='Aprobada'?`Aprobada por <b>${_cEsc(x.revisor)}</b> el ${fmtFecha(x.aprobada)}.`:'Esta materia se completó antes de la revisión de salida: su correo siguió el camino anterior.'}</div>`}
     ${x.comentario?`<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#fef2f2;font-size:13px"><b>Último comentario de salida</b> (${_cEsc(x.revisor||'')}): ${_cEsc(x.comentario)}</div>`:''}
   </div>`;
@@ -4522,18 +4605,20 @@ async function salTogglePunto(id,k){
   SALIDA[id]=x; renderSalida();
   if(!await _salGuardar(a,x)) toast('No se pudo guardar en el Sheet; quedó en este navegador y se reintenta al volver a marcar');
 }
-async function salComentar(id){
-  const a=STATE.asignaturas.find(x=>x.id===id); if(!a) return;
-  const u=calUsuario(); if(!SALIDA_APRUEBAN.includes(u)){ toast('Elige tu nombre (Cristina, Juan Diego o Derly)'); return; }
+async function salComentar(id, desdeTeams){
+  const a=STATE.asignaturas.find(x=>x.id===id); if(!a) return false;
+  const u=calUsuario(); if(!SALIDA_APRUEBAN.includes(u)){ toast('Elige tu nombre (Cristina, Juan Diego o Derly)'); return false; }
   const el=document.getElementById('sal-com-'+id); const texto=String(el&&el.value||'').trim();
-  if(!texto){ toast('Escribe el comentario antes de guardar'); return; }
-  if(texto.length>COM_MAX || encodeURIComponent(JSON.stringify(texto)).length>COM_MAX_URL){ toast('El comentario es muy largo: acórtalo'); return; }
+  if(!texto){ toast('Escribe el comentario antes de guardar'); return false; }
+  if(texto.length>COM_MAX || encodeURIComponent(JSON.stringify(texto)).length>COM_MAX_URL){ toast('El comentario es muy largo: acórtalo'); return false; }
   const c={ id:'cm'+Date.now()+Math.random().toString(36).slice(2,6), asig:id, fecha:new Date().toISOString(), autor:u, texto:'📦 Calidad de salida: '+texto };
   const okC=await _calEscribir('guardar','Comentarios',ENC_COMENTARIOS,[c.id, id, a.nombre, c.fecha, u, c.texto]);
-  if(!okC){ toast('No se pudo guardar el comentario. Inténtalo de nuevo (tu texto sigue ahí)'); return; }
+  if(!okC){ toast('No se pudo guardar el comentario. Inténtalo de nuevo (tu texto sigue ahí)'); return false; }
   (COMENTARIOS[id]=COMENTARIOS[id]||[]).push(c);
   const x=Object.assign({}, salidaDe(id), { estado:'Con comentario', comentario:_calTxt(texto,300), revisor:u, fecha:c.fecha });
-  await _salGuardar(a,x); renderSalida(); toast('Comentario guardado; la materia sigue esperando la aprobación');
+  await _salGuardar(a,x); delete _salPara[id]; renderSalida();
+  if(!desdeTeams) toast('Comentario guardado; la materia sigue esperando la aprobación');
+  return true;
 }
 async function salAprobar(id){
   const a=STATE.asignaturas.find(x=>x.id===id); if(!a || !salidaPendiente(a) || _salOcupado) return;
@@ -4855,6 +4940,7 @@ const EQUIPO_EMAILS = {
   'David Bolaños':        'dbolanos@eigedu.com',
   'Leidy Gonzales':       '',
   'Julieth Pantoja':      'julieth.pantoja@eigedu.com',
+  'Juliana Gutiérrez':    'jgutierrez@eigedu.com',
 };
 
 // ════════════════════════════════════════════
@@ -7066,7 +7152,7 @@ function renderAsignaturas(filtro){
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;min-width:150px">
           <span class="ac-estado"><span style="width:7px;height:7px;border-radius:50%;background:${stDot}"></span>${statusDisplay}</span>
           ${alertaHTML}
-          ${salidaPendiente(a)?`<span title="Completada: su correo de entrega a UIDE espera la revisión de Calidad de salida" style="font-size:10px;font-weight:700;color:#1d4ed8;background:#dbeafe;padding:2px 8px;border-radius:99px">📦 Espera calidad de salida</span>`:''}
+          ${salidaPendiente(a)?(salidaDe(a.id).estado==='Con comentario'?`<span title="${_cEsc('Calidad de salida: '+(salidaDe(a.id).comentario||''))}" style="font-size:10px;font-weight:700;color:#b91c1c;background:#fee2e2;padding:2px 8px;border-radius:99px">📦 Calidad pidió ajustes</span>`:`<span title="Completada: su correo de entrega a UIDE espera la revisión de Calidad de salida" style="font-size:10px;font-weight:700;color:#1d4ed8;background:#dbeafe;padding:2px 8px;border-radius:99px">📦 Espera calidad de salida</span>`):''}
           ${esVencida(a)?`<span title="Pasó el tope de fábrica: lanzamiento menos ${TOPE_HABILES} días hábiles (lo que necesita la carga en Canvas). Va primero en la cola." style="font-size:10px;font-weight:700;color:#b91c1c;background:rgba(239,68,68,.12);padding:2px 8px;border-radius:99px">VENCIDA · tope ${fmtFecha(fechaTopeFabrica(a.fechaLimite))}</span>`:''}
           ${[[false,'Diseño'],[true,'Video']].filter(([v])=>frenteFaltaCierre(a,v)).map(([v,lbl])=>`<span title="${lbl}: le falta ${faltaCierreFrente(a,v).join(' · ').replace(/"/g,'&quot;')}" style="font-size:11px;font-weight:600;color:#b45309">${lbl} listo · falta su cierre</span>`).join('')}
           ${(a.status!=='Completada' && progAsig(a)===100 && !cierreCompletoAsig(a))?`<span title="Todo el avance está listo; falta para cerrarla: ${faltaCierreTexto(a)}" style="font-size:10px;font-weight:700;color:#b45309;background:rgba(217,119,6,.14);padding:2px 8px;border-radius:99px">FALTA CIERRE</span>`:''}
