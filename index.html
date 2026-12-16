@@ -919,7 +919,7 @@ textarea{resize:vertical;min-height:70px}
   <div style="background:var(--bg2);border:1px solid var(--border2);border-radius:var(--r2);padding:24px;max-width:420px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,.3)">
     <div style="font-family:var(--fhead);font-size:16px;font-weight:700;margin-bottom:6px">¿Qué completaste?</div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:14px">Nota opcional antes de cerrar la sesión</div>
-    <textarea id="modal-nota-txt" placeholder="Ej: Terminé Genially C1, quedó pendiente ajustar los colores..." style="min-height:90px;margin-bottom:14px"></textarea>
+    <textarea id="modal-nota-txt" placeholder="Ej: Terminé HTML C1, quedó pendiente ajustar un interactivo..." style="min-height:90px;margin-bottom:14px"></textarea>
     <input type="hidden" id="modal-timer-id">
     <div style="display:flex;gap:10px;justify-content:flex-end">
       <button class="btn" onclick="cerrarModal()">Omitir</button>
@@ -1050,7 +1050,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026121602;
+const DASHBOARD_VERSION = 2026121603;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -1639,11 +1639,11 @@ function renderCelulasDir(){
     const terminandoAntesDePausa = !activaEnEquipo && !!(asigActiva || cierre);
     const _vuelve = celulaDisponibleDesde(id);
     const _vuelveTxt = _vuelve ? ' · vuelve '+_dispTxt(_vuelve) : '';
-    const statusLabel = (terminandoAntesDePausa && DISENO_SALIDA.includes(id)) ? (asigActiva ? 'En producción' : 'En cierre')+' · su última materia'
-      : terminandoAntesDePausa ? (asigActiva ? 'En producción' : 'En cierre')+' · luego pausa'+_vuelveTxt
-      : !activaEnEquipo ? '⏸ Pausado'+_vuelveTxt : asigActiva ? 'En producción' : cierre ? 'En cierre' : 'Libre';
-    const statusColor = terminandoAntesDePausa ? '#b45309' : !activaEnEquipo ? '#6b7280' : asigActiva ? '#d97706' : cierre ? '#b45309' : '#16a34a';
-    const statusBg = terminandoAntesDePausa ? 'rgba(234,179,8,.16)' : !activaEnEquipo ? 'rgba(107,114,128,.12)' : asigActiva ? 'rgba(217,119,6,.1)' : cierre ? 'rgba(234,179,8,.16)' : 'rgba(22,163,74,.1)';
+    // 16-dic-2026 (Juan Diego): si está trabajando, se ve como cualquiera (En producción / En cierre), sin «luego pausa».
+    // La fecha de regreso solo se muestra cuando ya está en pausa.
+    const statusLabel = asigActiva ? 'En producción' : cierre ? 'En cierre' : !activaEnEquipo ? '⏸ Pausado'+_vuelveTxt : 'Libre';
+    const statusColor = asigActiva ? '#d97706' : cierre ? '#b45309' : !activaEnEquipo ? '#6b7280' : '#16a34a';
+    const statusBg = asigActiva ? 'rgba(217,119,6,.1)' : cierre ? 'rgba(234,179,8,.16)' : !activaEnEquipo ? 'rgba(107,114,128,.12)' : 'rgba(22,163,74,.1)';
     const barColor = cierre ? '#ca8a04' : pct>=60 ? '#16a34a' : pct>=30 ? '#d97706' : cfg.color;
     const otrosCierre = enCierre.filter(a=>a!==cierre);
     const cierreTxt = cierre
@@ -2052,14 +2052,14 @@ const ROL_CFG = {
 const TAREAS_ROL = {
   calidad:     ['Generación de imágenes','Revisión HTML','Revisión infografías','Revisión Geniallys','Revisión videos','Revisión estructura general','Finalización de estructura Canvas'],
   disenador:   ['Creación de Guión Genially','Infografía','Genially','Creación de banner','Generación de imágenes','HTML','Cargue a Canvas'],
-  video:       ['Video Intro','Video Profesor','Geniallys RDA','Video','Generación de imágenes'],
+  video:       ['Video Intro','Video Profesor','Geniallys RDA','Video'],
   coord:       ['HTML']
 };
 
 const TAREAS_CELULA = {
   lider:  ['Creación de Guión Genially','Infografía','Genially','Creación de banner','Generación de imágenes','HTML','Cargue a Canvas'],
   diseno: ['Creación de Guión Genially','Infografía','Genially','Creación de banner','Generación de imágenes','HTML','Cargue a Canvas'],
-  video:  ['Video Intro','Video Profesor','Geniallys RDA','Video','Generación de imágenes']
+  video:  ['Video Intro','Video Profesor','Geniallys RDA','Video']
 };
 
 // 1-dic-2026 (Juan Diego): las infografías se generan todas a la vez (skill de ChatGPT) → un solo timer "Infografía" sin
@@ -2501,7 +2501,7 @@ function felicitarSiTermino(a, antes, preferVideo){
       (yo ? 'Terminaste tu parte de '+(esVideo?'video':'diseño')+' de ' : 'Terminó su parte de '+(esVideo?'video':'diseño')+' de ')+'<b>'+esc(a.nombre)+'</b>. ✨'+
       '<div style="margin-top:10px;padding:9px 12px;border-radius:10px;background:var(--bg3);text-align:left;font-size:12.5px">'+(yo?'Revisaste':'Revisó')+' que cada entregable:<div style="margin-top:4px">✅ Cumpla los estándares de calidad<br>✅ No tenga errores<br>✅ Esté en su carpeta</div></div>'+
       '<div style="margin-top:8px;font-weight:600">¡Gracias por tu trabajo! 🙌</div>'+
-      (cierreCompletoAsig(a) ? '<br>🎓 Con esto la materia quedó lista y sale a UIDE.' : '')+
+      (cierreCompletoAsig(a) ? '<br>🎓 Con esto la materia quedó lista: pasa a Calidad de salida y, cuando Calidad la apruebe, sale el correo a UIDE.' : '')+
       '<div style="margin-top:12px;padding:10px;border-radius:10px;background:rgba(34,197,94,.10)">'+
       (sig ? '👉 <b>Siguiente:</b> '+(yo?'continúa con':'continúa con')+' <b>'+esc(sig.nombre)+'</b>'+(sig.fechaLimite?' <span style="color:var(--muted);font-size:12px">(lanza '+fmtFecha(sig.fechaLimite)+')</span>':'')+'<div style="font-size:11.5px;color:var(--muted);margin-top:4px">Con el botón te la abro en Asignaturas.</div>'
            : '☕ '+(yo?'Por ahora no tienes':'Por ahora no tiene')+' otra asignatura en '+(esVideo?'video':'diseño')+'. En cuanto llegue una, el dashboard te la asigna.')+'</div>';
@@ -3699,6 +3699,9 @@ function totalDisenoAsig(a){ return clavesDisenoAsig(a).length*3; }
 // 12-dic-2026 (Juan Diego): "Cargue a Canvas" es un timer GENERAL (sin clase) de la metodología 2027: se sube el HTML a Canvas y se
 // revisa que funcione. No es un entregable (no marca casillas) ni es obligatorio para el cierre; su tiempo cuenta como diseño.
 const TAREAS_SOLO_2027 = ['Cargue a Canvas'];
+// 16-dic-2026 (Juan Diego): nombres que se MUESTRAN en las listas de tareas. El valor guardado no cambia (sesiones y marcas siguen igual).
+const TAREA_LBL = { 'Video':'Video Clase', 'Infografía':'Infografías' };
+function tareaLbl(t){ return TAREA_LBL[t] || t; }
 function tareasParaAsig(a, lista){ return (a ? es2027(a) : true) ? (lista||[]).filter(t=>!TAREAS_GENIALLY_DISENO.includes(t)) : (lista||[]).filter(t=>!TAREAS_SOLO_2027.includes(t)); }
 function revLabel(a, k, lbl){ return (es2027(a) && REVISION_LBL_2027[k]) ? REVISION_LBL_2027[k] : lbl; }
 function disenoHechosAsig(a){ let n=0; const K=clavesDisenoAsig(a); ['u1','u2','u3'].forEach(u=>K.forEach(k=>{ if(a?.assets?.[u]?.[k]) n++; })); return n; }
@@ -4807,7 +4810,7 @@ function updateTareaOptsCelula(){
                  rolCelula==='lider' ? TAREAS_CELULA.lider :
                  rolCelula==='diseno' ? TAREAS_CELULA.diseno : [];
   const _asigT = STATE.asignaturas.find(x=>x.id===document.getElementById('t-asig').value);
-  tareasParaAsig(_asigT, tareas).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=t; tt.appendChild(o); });
+  tareasParaAsig(_asigT, tareas).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=tareaLbl(t); tt.appendChild(o); });
   onTareaTimerChange();
 }
 
@@ -4871,7 +4874,7 @@ function updateTareaOpts(){
   const tt=document.getElementById('t-tarea');
   tt.innerHTML='<option value="">Seleccionar tarea...</option>';
   const _asigT = STATE.asignaturas.find(x=>x.id===document.getElementById('t-asig').value);
-  tareasParaAsig(_asigT, TAREAS_ROL[rol]).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=t; tt.appendChild(o); });
+  tareasParaAsig(_asigT, TAREAS_ROL[rol]).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=tareaLbl(t); tt.appendChild(o); });
   toggleClaseVisibility('t-tarea','t-unidad');
 }
 // ── Funciones de célula integradas en asignatura ──
@@ -6302,9 +6305,9 @@ function _avisosInicioTimer(asig, rol, persona, tarea, unidad){
   const rep = [...Object.values(STATE.timers||{}).filter(mismo).map(t=>({p:t.persona, run:t.running, ms:t.running?Date.now()-t.inicio:t.elapsed})),
                ...(STATE.timersSheets||[]).filter(r=>!(STATE.timers||{})[r.id] && mismo(r)).map(r=>({p:r.persona, run:r.estado==='Activo', ms:r.estado==='Activo'?Date.now()-r.inicio:(r.minutosAcumulados||0)*60000}))];
   if(rep.length){ const r=rep[0];
-    av.push(`<b>Ya existe un timer de ${esc(tarea)}${unidad?' '+esc(unidad):''} en esta materia</b>: de ${esc(r.p||'—')}, ${r.run?'corriendo':'en pausa'} (${fmtMs(r.ms||0)}). Si es tuyo, usa <b>▶ Reanudar</b> o <b>🙋 Es mío</b> en vez de crear otro, para no duplicar el tiempo.`); }
+    av.push(`<b>Ya existe un timer de ${esc(tareaLbl(tarea))}${unidad?' '+esc(unidad):''} en esta materia</b>: de ${esc(r.p||'—')}, ${r.run?'corriendo':'en pausa'} (${fmtMs(r.ms||0)}). Si es tuyo, usa <b>▶ Reanudar</b> o <b>🙋 Es mío</b> en vez de crear otro, para no duplicar el tiempo.`); }
   const _maps=_mapasEntregable(tarea, unidad);
-  if(_maps.length && _maps.every(map=>asig.assets?.[map.unitKey]?.[map.assetKey])) av.push(`<b>${esc(tarea)}${unidad?' '+esc(unidad):''} ya está marcado como hecho</b> en esta materia.`);
+  if(_maps.length && _maps.every(map=>asig.assets?.[map.unitKey]?.[map.assetKey])) av.push(`<b>${esc(tareaLbl(tarea))}${unidad?' '+esc(unidad):''} ya está marcado como hecho</b> en esta materia.`);
   const otro = [...Object.values(STATE.timers||{}).filter(t=>t.running), ...(STATE.timersSheets||[]).filter(r=>!(STATE.timers||{})[r.id] && r.estado==='Activo')]
     .find(t=>_mismaPersonaAus(t.persona||'', persona) && !mismo(t));
   if(otro) av.push(`Ya tienes otro timer corriendo: <b>${esc(otro.tarea)}${otro.unidad?' '+esc(otro.unidad):''}</b> de ${esc(otro.asigNombre||'')}. Si cambias de tarea, páusalo primero.`);
@@ -6569,7 +6572,7 @@ function updateManualTareas(){
   const tt=document.getElementById('m-tarea');
   tt.innerHTML='<option value="">Seleccionar tarea...</option>';
   const _asigM = STATE.asignaturas.find(x=>x.id===(document.getElementById('m-asig')||{}).value);
-  tareasParaAsig(_asigM, TAREAS_ROL[rol]).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=t; tt.appendChild(o); });
+  tareasParaAsig(_asigM, TAREAS_ROL[rol]).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=tareaLbl(t); tt.appendChild(o); });
   toggleClaseVisibility('m-tarea','m-unidad');
 }
 
@@ -6715,7 +6718,7 @@ function renderTimers(){
           <div class="tr-ava" style="background:${k}1f;color:${k}">${_cEsc(ini)}</div>
           <div class="tr-main">
             <div class="tr-n">${_cEsc(t.persona||'—')} <span style="font-size:10px;font-weight:500;color:${esV?'#2563eb':'#ea6c1a'}">${esV?'🎬 Video':'🎨 Diseño'}</span></div>
-            <div class="tr-t" title="${_cEsc((t.tarea||'')+(t.unidad?' · '+t.unidad:'')+' · '+(t.asigNombre||''))}"><b>${_cEsc(t.tarea||'')}${t.unidad?' · '+_cEsc(t.unidad):''}</b> · ${_cEsc(t.asigNombre||'')}</div>
+            <div class="tr-t" title="${_cEsc((t.tarea||'')+(t.unidad?' · '+t.unidad:'')+' · '+(t.asigNombre||''))}"><b>${_cEsc(tareaLbl(t.tarea||''))}${t.unidad?' · '+_cEsc(t.unidad):''}</b> · ${_cEsc(t.asigNombre||'')}</div>
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
             <div class="tr-clock" id="remote-timer-${t.id}" style="color:${k}">${isPausado?'⏸ ':''}${fmtMs(elapsed)}</div>
@@ -10151,7 +10154,7 @@ const _PQ_RESPUESTAS = [
      const E=STATE.asignaturas.filter(a=>_pqCompletadaEn(a,M.ym));
      const L=STATE.asignaturas.filter(a=>_pqLanzaEn(a,M.ym)), LE=L.filter(a=>a.status==='Completada').length;
      return { titulo:'Entregadas en '+M.nombre,
-       html:'<div class="pq-num">'+E.length+'<span> materia'+(E.length===1?'':'s')+'</span></div>Se completaron (y salió su correo a UIDE) durante '+M.nombre+'.'+
+       html:'<div class="pq-num">'+E.length+'<span> materia'+(E.length===1?'':'s')+'</span></div>Se completaron durante '+M.nombre+' (su correo a UIDE sale cuando Calidad de salida las aprueba).'+
          '<div class="pq-mut" style="margin-top:6px">Por fecha de lanzamiento: de las '+L.length+' que lanzan en '+M.nombre+', '+LE+' ya están entregadas.</div>'+_pqLista(E,a=>'el '+_pqF(_ymdL(new Date(a.fechaCompletado))))};
    }],
   // En qué está todo el equipo de diseño o de video (12-nov-2026)
@@ -10203,7 +10206,7 @@ const _PQ_RESPUESTAS = [
   // Entregables de diseño
   [q=>/entregable/.test(q) && /(disen|disenador|disenadora)/.test(q),
    ()=>({ titulo:'🎨 Entregables de diseño',
-     html:'Por <b>cada una de las 3 clases</b> (12 en total):<ul class="pq-ul"><li>Estructura de contenido (HTML)</li><li>Interacción (Genially)</li><li>Infografía</li><li>Imágenes</li></ul>Además, para cerrar: el <b>banner</b> (se marca solo con el timer "Creación de banner") y los 5 puntos de <b>Cierre Diseño</b>.<div class="pq-mut">Se marcan solos al completar el timer de cada tarea. La infografía lleva un solo timer, sin clase, que marca las 3 clases.</div><div class="pq-met"><b>Qué se produce con la metodología 2027 (vigente):</b> 3 estructuras Canvas; por cada subtema, un HTML con 4 interactivos, su ZIP de recursos y su TXT de prompts; 5 imágenes por HTML; 3 guiones de infografía, 3 infografías en PDF y el banner en PNG.</div><div style="margin-top:8px"><a class="pq-ir" href="'+PQ_PORTAL_URL+'#diseno" target="_blank" rel="noopener">Ver en el portal de la Fábrica ↗</a></div>' })],
+     html:'Por <b>cada una de las 3 clases</b> (9 en total, metodología 2027):<ul class="pq-ul"><li>HTML (con sus interactivos dentro)</li><li>Infografía (las 3 salen juntas con el timer «Infografías»)</li><li>Imágenes</li></ul>Además, para cerrar: el <b>banner</b> (se marca solo con el timer "Creación de banner") y los 5 puntos de <b>Cierre Diseño</b>.<div class="pq-mut">Se marcan solos al completar el timer de cada tarea. La infografía lleva un solo timer, sin clase, que marca las 3 clases.</div><div class="pq-met"><b>Qué se produce con la metodología 2027 (vigente):</b> 3 estructuras Canvas; por cada subtema, un HTML con 4 interactivos, su ZIP de recursos y su TXT de prompts; 5 imágenes por HTML; 3 guiones de infografía, 3 infografías en PDF y el banner en PNG.</div><div style="margin-top:8px"><a class="pq-ir" href="'+PQ_PORTAL_URL+'#diseno" target="_blank" rel="noopener">Ver en el portal de la Fábrica ↗</a></div>' })],
   // Entregables de video
   [q=>/entregable/.test(q) && /(video|editor|edicion)/.test(q),
    ()=>({ titulo:'🎬 Entregables de video',
