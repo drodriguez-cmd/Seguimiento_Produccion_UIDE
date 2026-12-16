@@ -1050,7 +1050,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026121601;
+const DASHBOARD_VERSION = 2026121602;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -1607,7 +1607,7 @@ function renderCelulasDir(){
         <div style="font-size:10.5px;color:var(--muted);line-height:1.2">Promedio<br>al entregar</div>
         <div style="font-size:14px;font-weight:700;margin-top:2px;color:${!pe?'var(--muted)':pe.prom<=pe.obj+1e-9?'#15803d':'#b45309'}">${pe?fmtTranscurrido(pe.prom):'—'}</div>
         ${pe?`<div style="font-size:10px;color:var(--muted)">objetivo ${pe.obj} d</div>`:''}</div>`;
-  const celulasHTML = [...UNIDADES_DISENO, ..._apoyoDisenoConMateria()].map((id)=>{
+  const celulasHTML = [...UNIDADES_DISENO.filter(id=>!_salioDelEquipo(id)), ..._apoyoDisenoConMateria()].map((id)=>{
     const cfg = CELULA_CFG[id];
     // Solo cuenta como "activa" si su DISEÑO aún no está completo (el video puede seguir pendiente sin bloquearla)
     const asigActiva = todas.find(a=>a.celula===id && a.status==='En producción' && !disenoCompletoAsig(a));
@@ -1639,7 +1639,8 @@ function renderCelulasDir(){
     const terminandoAntesDePausa = !activaEnEquipo && !!(asigActiva || cierre);
     const _vuelve = celulaDisponibleDesde(id);
     const _vuelveTxt = _vuelve ? ' · vuelve '+_dispTxt(_vuelve) : '';
-    const statusLabel = terminandoAntesDePausa ? (asigActiva ? 'En producción' : 'En cierre')+' · luego pausa'+_vuelveTxt
+    const statusLabel = (terminandoAntesDePausa && DISENO_SALIDA.includes(id)) ? (asigActiva ? 'En producción' : 'En cierre')+' · su última materia'
+      : terminandoAntesDePausa ? (asigActiva ? 'En producción' : 'En cierre')+' · luego pausa'+_vuelveTxt
       : !activaEnEquipo ? '⏸ Pausado'+_vuelveTxt : asigActiva ? 'En producción' : cierre ? 'En cierre' : 'Libre';
     const statusColor = terminandoAntesDePausa ? '#b45309' : !activaEnEquipo ? '#6b7280' : asigActiva ? '#d97706' : cierre ? '#b45309' : '#16a34a';
     const statusBg = terminandoAntesDePausa ? 'rgba(234,179,8,.16)' : !activaEnEquipo ? 'rgba(107,114,128,.12)' : asigActiva ? 'rgba(217,119,6,.1)' : cierre ? 'rgba(234,179,8,.16)' : 'rgba(22,163,74,.1)';
@@ -1802,7 +1803,7 @@ function renderCelulasDir(){
         <div style="background:#fff;border:1px solid var(--border);border-radius:var(--r2);overflow:hidden;margin-bottom:16px">
           <div style="padding:14px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
             <span style="font-family:var(--fhead);font-size:14px;font-weight:600">Personas en producción</span>
-            <span style="font-size:11px;padding:2px 10px;border-radius:99px;background:var(--bg3);color:var(--muted)">${UNIDADES_DISENO.length} personas</span>
+            <span style="font-size:11px;padding:2px 10px;border-radius:99px;background:var(--bg3);color:var(--muted)">${UNIDADES_DISENO.filter(id=>!_salioDelEquipo(id)).length} personas</span>
           </div>
           ${celulasHTML}
         </div>
@@ -4910,6 +4911,15 @@ const CELULA_CFG = {
 // Unidades de diseño ACTIVAS para asignar (modelo por persona). El video va aparte (JuanDiego).
 // Las legacy (Gabriel/Fabian/Melisa) NO se asignan; solo existen para mostrar lo que ya está en producción.
 const UNIDADES_DISENO = ['Sofia','David','Juliana','Melissa','GabrielV','FabianP','Alejandra'];
+// Salen de la Fábrica (16-dic-2026, Juan Diego: Alejandra Gonzales termina la materia que tiene en curso y se va).
+// No reciben ni pre-asignan nada (celulaActiva = false; su reserva sin empezar vuelve a la cola). Mientras terminan su
+// materia en curso siguen en el Dashboard, en Timers en vivo y en su pestaña de Asignaturas; cuando la terminan
+// (diseño y cierre), dejan de salir ahí y pasan al grupo «Antes» de Asignaturas. Su historial no cambia.
+const DISENO_SALIDA = ['Alejandra'];
+function _salioDelEquipo(id){
+  if(!DISENO_SALIDA.includes(id)) return false;
+  return !STATE.asignaturas.some(a=>a.tipo==='celula' && a.celula===id && a.status==='En producción' && (!disenoCompletoAsig(a) || frenteFaltaCierre(a,false)));
+}
 // Personas de otro frente que apoyan en diseño con materias asignadas a mano (ver CELULA_CFG.ValentinaR)
 const APOYO_DISENO = ['ValentinaR'];
 function _apoyoDisenoConMateria(){ return APOYO_DISENO.filter(id=>STATE.asignaturas.some(a=>a.celula===id && a.tipo==='celula' && a.status!=='Completada' && a.status!=='Pausada')); }
@@ -4996,6 +5006,7 @@ const PRE_ASIGN_ENTREGABLES = 7;
 const EQUIPO_ID_ALIAS = { 'Alejandra Barco': 'AlejandraB', 'ValentinaR': 'Valentina Rodríguez' };
 function _filaEquipo(id){ return STATE.equipoEstado[id] || STATE.equipoEstado[EQUIPO_ID_ALIAS[id]]; }
 function celulaActiva(id){
+  if(DISENO_SALIDA.includes(id)) return false;   // se va de la Fábrica: no recibe más materias
   const enSheet = _filaEquipo(id);
   if(enSheet){
     if(enSheet.disponibleDesde) return _disponibleYa(enSheet.disponibleDesde, _personaDeId(id));
@@ -5561,6 +5572,7 @@ function liberarAsignaturasDePausados(){
     if(asig.tipo!=='celula' || !asig.celula) return;
     if(asig.status==='Completada' || asig.status==='Pausada') return;
     if(celulaActiva(asig.celula)) return; // la persona sigue activa, no tocar
+    if(DISENO_SALIDA.includes(asig.celula) && asig.status==='En producción') return; // se va de la Fábrica: termina la que tiene en curso
     { const R=_dispMs(celulaDisponibleDesde(asig.celula), _personaDeId(asig.celula)); if(R && R-Date.now()<=PAUSA_CORTA_MS) return; } // pausa corta: la conserva
     // OJO: revisamos solo SU frente (diseño), no la asignatura completa — si el video ya
     // arrancó pero el diseño de esta persona nunca empezó, sí se debe liberar su cupo.
@@ -6182,7 +6194,7 @@ function toggleClaseVisibility(tareaId, unidadId){
 // confundía a quién le pertenecía cada timer. Ahora se elige de la lista: diseño, video y coordinación/apoyo.
 const PERSONAS_APOYO = ['Derly Rodríguez', 'Cristina Alisente', 'Juan Diego Cruz'];
 function _personasTimer(){
-  return { diseno: UNIDADES_DISENO.map(id=>CELULA_CFG[id]?.label||id), video: [...VIDEO_PERSONAS], apoyo: [...PERSONAS_APOYO] };
+  return { diseno: UNIDADES_DISENO.filter(id=>!_salioDelEquipo(id)).map(id=>CELULA_CFG[id]?.label||id), video: [...VIDEO_PERSONAS], apoyo: [...PERSONAS_APOYO] };
 }
 function _llenarSelectPersonas(sel, valor){
   if(!sel || sel.tagName!=='SELECT') return;
@@ -6965,8 +6977,8 @@ let _asigAutoPersona = false;
 // 3-dic-2026 (Juan Diego): también quienes trabajaron antes en la Fábrica, para encontrar sus materias (grupo "Antes")
 const PERSONAS_ANTES = [{v:'Julieth', n:'Julieth Pantoja'}, {v:'Cristina Alisente', n:'Cristina Alisente'}, {v:'Juan Diego Cruz', n:'Juan Diego Cruz'}];
 function _asigPersonasTabs(){
-  return [...UNIDADES_DISENO.map(id=>({v:id, n:CELULA_CFG[id]?.label||id, f:'🎨'})), ..._apoyoDisenoConMateria().map(id=>({v:id, n:CELULA_CFG[id]?.label||id, f:'🎨'})), ...VIDEO_PERSONAS.map(n=>({v:n, n, f:'🎬'})),
-    ...PERSONAS_ANTES.map(p=>({v:p.v, n:p.n, f:'antes'}))];
+  return [...UNIDADES_DISENO.filter(id=>!_salioDelEquipo(id)).map(id=>({v:id, n:CELULA_CFG[id]?.label||id, f:'🎨'})), ..._apoyoDisenoConMateria().map(id=>({v:id, n:CELULA_CFG[id]?.label||id, f:'🎨'})), ...VIDEO_PERSONAS.map(n=>({v:n, n, f:'🎬'})),
+    ...PERSONAS_ANTES.map(p=>({v:p.v, n:p.n, f:'antes'})), ...UNIDADES_DISENO.filter(_salioDelEquipo).map(id=>({v:id, n:CELULA_CFG[id]?.label||id, f:'antes'}))];
 }
 function _asigEsDe(a, v){
   const esVideo = VIDEO_PERSONAS.includes(v) || VIDEO_EXEDITORES.includes(v);
