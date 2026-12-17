@@ -117,6 +117,18 @@ textarea{resize:vertical;min-height:54px}
 .ev:first-child{border-top:none}
 .ev .f{color:var(--muted);font-size:11px;padding-top:1px}
 .ev .w{font-size:11px;color:var(--muted)}
+/* Seguimiento UIDE */
+.seg-res{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.seg-res>div{background:var(--bg3);border-radius:8px;padding:8px 10px}
+.seg-res span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:2px}
+.seg-res b{font-size:13px}
+.seg-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 10px;margin-bottom:8px}
+.seg-form label{font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:3px}
+.seg-chk{display:flex!important;flex-direction:row!important;align-items:center;gap:6px!important;font-size:12.5px!important;color:var(--text)!important;cursor:pointer}
+.seg-chk input{width:auto;margin:0}
+.seg-tag{display:inline-block;font-size:10.5px;font-weight:600;border-radius:99px;padding:1px 8px;margin:0 4px 3px 0;background:var(--bg3);color:var(--muted)}
+.seg-tag.inc{background:#fde8e8;color:var(--danger)}.seg-tag.est{background:#e6f0fd;color:#1f5fa8}.seg-tag.px{background:#fdf3e1;color:#b45309}
+.seg-txt{white-space:pre-wrap;margin:2px 0 3px}
 .hist{font-size:12px;color:var(--muted);white-space:pre-wrap;line-height:1.55;background:var(--bg);border-radius:8px;padding:10px 12px;margin-top:6px}
 .ent{width:100%;border-collapse:collapse;font-size:12px}
 .ent th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:4px 6px;font-weight:600}
@@ -854,21 +866,22 @@ function detalle(a){
   const acts=posibles.map(([k,e],i)=>'<button class="btn'+(i===0?' pri':'')+'" onclick="event.stopPropagation();registrar(\''+a.id+'\',\''+k+'\')">'+labEv(k,s,e)+'</button>').join('');
   const al=alarmas(a);
   /* Las notas ("Guardar solo la nota") van por el momento en que se escribieron (el ID lleva la hora del registro), no por la fecha elegida; el resto de registros sigue por su fecha */
-  const ordTraz=e=>{if(e.t==='nota'){const mm=/^ev(\d{13})/.exec(e.id||'');if(mm)return +mm[1]}return e.ts||0};
+  const ordTraz=e=>{if(e.t==='nota'||e.t==='segUIDE'){const mm=/^ev(\d{13})/.exec(e.id||'');if(mm)return +mm[1]}return e.ts||0};
   const evs=s.eventos.slice().sort((x,y)=>ordTraz(x)-ordTraz(y)).reverse().map(e=>'<div class="ev"><span class="f">'+fmt(e.f)+'</span><div>'+esc(e.l)+(e.nota?'<div class="w">'+esc(e.nota)+'</div>':'')+'<div class="w">'+esc(e.por||'')+'</div></div></div>').join('');
   const hist=a.historial;
-  const tabs=[['calidad','Calidad'],['fechas','Fechas'],['tiempo','Tiempo'],['correos','Correos'],['historial','Historial'],['datos','Datos']];
+  const tabs=[['calidad','Calidad'],['fechas','Fechas'],['tiempo','Tiempo'],['correos','Correos'],['seguimiento','Seguimiento UIDE'],['historial','Historial'],['datos','Datos']];
   const tab=FICHA_TAB||tabDefecto(a,s);
   const cr=s.cal?calResumen(s.cal):null,nAl=al.filter(x=>x.n>=2).length;
   const bd={calidad:cr?(calV2(s.cal)?(cr.bloq?'<i class="r">'+cr.bloq+'</i>':cr.pend?'<i class="a">'+cr.pend+'</i>':''):(cr.corregir?'<i class="r">'+cr.corregir+'</i>':'')):(s.etapa==='rev'?'<i class="a">!</i>':''),
-    fechas:nAl?'<i class="'+(al.some(x=>x.n>=3)?'r':'a')+'">'+nAl+'</i>':'',historial:s.eventos.length?'<i>'+s.eventos.length+'</i>':''};
+    fechas:nAl?'<i class="'+(al.some(x=>x.n>=3)?'r':'a')+'">'+nAl+'</i>':'',seguimiento:segBadge(s),historial:s.eventos.length?'<i>'+s.eventos.length+'</i>':''};
   const P=proxPaso(a,s),w=trab(s);
   const chips=[cubreDe(a,s)?'<span style="background:#f1eafe;color:#6d28d9">'+esc(txtCubre(a,s))+'</span>':'',P?'<span style="'+(P.f<HOY?'background:#fde8e8;color:var(--danger)':P.f===HOY?'background:#e6f0fd;color:#1f5fa8':'')+'">Próxima: '+(P.f===HOY?'hoy':fmtc(P.f))+' · '+esc(P.t)+'</span>':'',
     s.cal?'<span>'+chipCal(a,s).replace(/<[^>]+>/g,'')+'</span>':'',
     w.ini?'<span style="background:#e7f6ec;color:var(--ok)">● reloj <b data-clk="'+a.id+'">'+fmtClk(msTrab(s))+'</b></span>':msTrab(s)>0?'<span>trabajado '+fmtH(msTrab(s))+'</span>':'',
+    segChip(s),
     s.rondas?'<span>'+s.rondas+' ronda'+(s.rondas>1?'s':'')+' prof.</span>':'',s.rc?'<span>'+s.rc+' coord.</span>':''].filter(Boolean).join('');
   const registrarBox='<div class="box"><h4>Registrar lo que pasó · '+etiquetaEtapa(a,s)+'</h4><div class="row2" style="margin:0 0 10px"><span class="mini">¿Cuándo pasó?</span><input type="date" id="fecha-'+a.id+'" value="'+HOY+'" max="'+HOY+'" style="width:auto"><span class="mini">cámbiala si registras algo de días anteriores</span>'+(s.etapa!=='sin'?'<a href="#" class="mini" style="margin-left:auto" onclick="setTab(\'fechas\');document.querySelector(\'#ficha .fi-panel.on .box:nth-child(2)\').scrollIntoView({behavior:\'smooth\'});return false">¿Quedó en un paso o fecha equivocada? Corregir etapa y fecha →</a>':'')+'</div>'+(acts?'<div class="acts">'+acts+'</div>':'<div class="mini">'+(s.etapa==='rev'?'Para devolver al docente o aprobar, usa la pestaña Calidad.':'Entregada a Fábrica. No hay más pasos.')+'</div>')+
-      '<textarea id="nota-'+a.id+'" placeholder="Nota opcional (se guarda con el próximo registro)" style="margin-top:10px;min-height:44px"></textarea>'+
+      '<textarea id="nota-'+a.id+'" maxlength="'+MAX_TXT+'" oninput="contarTxt(this)" placeholder="Nota opcional (se guarda con el próximo registro)" style="margin-top:10px;min-height:44px"></textarea><div class="mini" id="'+'nota-'+a.id+'-cnt" style="text-align:right;margin-top:2px">0 / '+MAX_TXT+' caracteres</div>'+
       '<div class="row2"><button class="btn" onclick="registrar(\''+a.id+'\',\'nota\')">Guardar solo la nota</button></div></div>';
   const datosBox='<div class="box"><h4>Responsable</h4><div class="row2" style="margin:0"><select style="width:auto" onchange="cambiarResp(\''+a.id+'\',this.value)"><option value="">Responsable: '+(s.responsable||'sin asignar')+'</option>'+PERSONAS.map(p=>'<option>'+p+'</option>').join('')+'</select>'+
       '<span class="mini">Para corregir la etapa o una fecha: pestaña <a href="#" onclick="setTab(\'fechas\');return false">Fechas</a> → <b>Corregir etapa y fecha</b>.</span></div></div>'+
@@ -884,6 +897,7 @@ function detalle(a){
       cajaFase(a)+cajaComp(a)+(al.length?'<div class="box" style="border-color:#f5c2c2"><h4 style="color:var(--danger)">Alarmas</h4>'+al.map(x=>'<div style="font-size:13px;padding:3px 0"><span class="sq" style="background:'+(x.n>=3?'var(--danger)':x.n==2?'var(--warn)':'var(--dim)')+'"></span>'+esc(x.txt)+' <span class="mini">· le toca al '+x.q+'</span></div>').join('')+'</div>':''),
     tiempo:cajaTiempo(a),
     correos:cajaCorreos(a)+cajaVideo(a),
+    seguimiento:cajaSegUIDE(a),
     historial:'<div class="box"><h4>Trazabilidad</h4>'+(evs||'<div class="mini">Aún no hay registros en el dashboard.</div>')+(hist?'<div class="mini" style="margin-top:10px"><b>Historial anterior (Excel)</b></div><div class="hist">'+esc(hist)+'</div>':'')+'</div>',
     datos:datosBox};
   return '<div class="det" onclick="event.stopPropagation()">'+
@@ -894,6 +908,9 @@ function detalle(a){
     '<div class="fi-body">'+tabs.map(([k])=>'<div class="fi-panel'+(k===tab?' on':'')+'" data-t="'+k+'">'+panel[k]+'</div>').join('')+'</div></div>';
 }
 let FICHA_TAB=null,FICHA_ID=null;
+/* Límite de texto de notas y seguimientos: cada registro viaja al Sheet dentro de la dirección web; un texto muy largo podría ser rechazado y frenar la cola de guardado */
+const MAX_TXT=1500;
+function contarTxt(el){const c=document.getElementById(el.id+'-cnt');if(!c)return;const n=el.value.length;c.textContent=n+' / '+MAX_TXT+' caracteres'+(n>=MAX_TXT?' · llegaste al máximo':'');c.style.color=n>=MAX_TXT?'var(--danger)':n>=MAX_TXT*0.9?'#b45309':''}
 /* ── Fases detalladas (documento del equipo, 11-nov). Orden del proceso; cada fase dice en qué etapa queda la asignatura. ── */
 const FORD=['enc','ent','e1','a1','e2','a2','e3','a3','ad','co','cd','cf','ap','fa'];
 const FASE_TXT={
@@ -978,7 +995,7 @@ function renderFicha(){let el=document.getElementById('ficha');if(!el){el=docume
   if(!a||!activa){el.classList.remove('show');FICHA_ID=null;return}
   const ta=el.querySelector('textarea[id^="nota-"]'),nota=ta?ta.value:'',fe=el.querySelector('input[id^="fecha-"]'),fv=fe?fe.value:'',st=FICHA_ID===a.id?el.scrollTop:0;
   el.innerHTML=detalle(a);el.classList.add('show');
-  if(FICHA_ID===a.id){const t2=el.querySelector('#nota-'+a.id);if(t2&&nota)t2.value=nota;const f2=el.querySelector('#fecha-'+a.id);if(f2&&fv)f2.value=fv}
+  if(FICHA_ID===a.id){const t2=el.querySelector('#nota-'+a.id);if(t2&&nota){t2.value=nota;contarTxt(t2)}const f2=el.querySelector('#fecha-'+a.id);if(f2&&fv)f2.value=fv}
   el.scrollTop=st;FICHA_ID=a.id}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ABIERTA&&!document.querySelector('#ayuda.show')){cerrarFicha()}});
 function cajaTiempo(a){
@@ -1190,7 +1207,7 @@ function registrarComp(id){const a=DATOS.find(x=>x.id===id),s=ST[id];const f=(do
   guardar();render();copiarTexto(textoConstancia(a,s),'Compromiso registrado · constancia copiada: pégala en el hilo (Responder a todos)')}
 function registrar(id,k){
   const FR=fechaRegistro(id);
-  const a=DATOS.find(x=>x.id===id),s=ST[id];const ta=document.getElementById('nota-'+id);let nota=ta?ta.value.trim():'';
+  const a=DATOS.find(x=>x.id===id),s=ST[id];const ta=document.getElementById('nota-'+id);let nota=ta?ta.value.trim().slice(0,MAX_TXT):'';
   if(k==='aCoord'&&!cal9(s)){const m=prompt('La revisión de calidad de esta asignatura no está lista (hay controles en "No cumple" o "Requiere revisión", o no se ha hecho).\nPara pasarla al coordinador escribe el motivo (queda en la trazabilidad):','');
     if(!m||!m.trim()){toast('Sin motivo no se puede pasar al coordinador');return}nota='Pasó sin la calidad lista. Motivo: '+m.trim()+(nota?' · '+nota:'')}
   if(k==='alDocente'&&(s.rondas||0)>=3){let m=AUT_RONDA[id];delete AUT_RONDA[id];if(m==null)m=pedirAut(s);if(!m)return;nota='Envío '+((s.rondas||0)+1)+' al profesor autorizado por: '+m+(nota?' · '+nota:'')}
@@ -1358,6 +1375,65 @@ function setVideo(id,e){const s=ST[id],FR=fechaRegistro(id),v=Object.assign({},v
   s.video=v;calAjVideo(s);
   s.eventos.push({f:FR.f,ts:FR.ts,t:'video',l:e==='sol'?'Video de presentación: se le pidió al profesor'+(v.n>1?' (vez '+v.n+')':''):'Video de presentación: '+VID[e],nota:'',por:s.responsable||''});
   guardar();render();toast('Video de presentación: '+(e==='sol'?'pedido el '+fmtc(FR.f):VID[e]))}
+/* ── Seguimiento UIDE: hilo propio por asignatura (avance, pendientes, incidencia y próximo seguimiento) ──
+   Se guarda en la hoja Eventos como tipo "segUIDE" (sin De/A: no mueve etapas, tiempos ni alarmas).
+   Texto: "Seguimiento UIDE: Tipo · Estado[ · ⚠ Incidencia][ · Próx. dd/mm/aaaa]" · Nota: lo escrito. */
+const SEG_TIPOS=['Avance','Pendiente','Incidencia','Respuesta de UIDE','Respuesta del coordinador','Compromiso del docente','Otro'];
+const SEG_ESTADOS=['En proceso','Pendiente del docente','Pendiente del coordinador','Pendiente del equipo','Aprobada por coordinación','En Fábrica','Cerrado'];
+let SEG_POR='Lara';try{SEG_POR=localStorage.getItem('gc_seg_por')||'Lara'}catch(e){}
+function segReg(e){const m=/^ev(\d{13})/.exec(e.id||'');return m?+m[1]:(e.ts||0)}
+function segDe(e){const l=String(e.l||'');const m=/^Seguimiento UIDE: (.*?) · (.*?)(?: · ⚠ Incidencia)?(?: · Próx\. (\d{2})\/(\d{2})\/(\d{4}))?$/.exec(l);
+  return {e,f:e.f,reg:segReg(e),tipo:m?m[1]:'',estado:m?m[2]:'',inc:l.indexOf(' · ⚠ Incidencia')>=0,prox:m&&m[5]?m[5]+'-'+m[4]+'-'+m[3]:'',txt:e.nota||'',por:e.por||''}}
+function segLista(s){return s.eventos.filter(e=>e.t==='segUIDE').map(segDe).sort((x,y)=>x.reg-y.reg)}
+function segBadge(s){const L=segLista(s);if(!L.length)return '';const u=L[L.length-1];
+  if(u.inc)return '<i class="r">!</i>';if(u.prox&&u.prox<=HOY&&u.estado!=='Cerrado')return '<i class="a">'+(u.prox<HOY?'vencido':'hoy')+'</i>';return '<i>'+L.length+'</i>'}
+function segChip(s){const L=segLista(s);if(!L.length)return '';const u=L[L.length-1];if(!u.inc&&!u.prox)return '';if(u.estado==='Cerrado'&&!u.inc)return '';
+  const venc=u.prox&&u.prox<HOY,hoy=u.prox===HOY;
+  return '<span style="cursor:pointer;'+(u.inc||venc?'background:#fde8e8;color:var(--danger)':hoy?'background:#fdf3e1;color:#b45309':'')+'" onclick="setTab(\'seguimiento\')">UIDE: '+(u.inc?'⚠ incidencia':'')+(u.inc&&u.prox?' · ':'')+(u.prox?'próx. '+(hoy?'hoy':fmtc(u.prox)):'')+'</span>'}
+function cajaSegUIDE(a){const s=ST[a.id],L=segLista(s),u=L[L.length-1]||null,id=a.id;
+  const px=u&&u.prox?(u.prox<HOY?'<b style="color:var(--danger)">'+fmt(u.prox)+' · vencido</b>':u.prox===HOY?'<b style="color:#b45309">Hoy</b>':'<b>'+fmt(u.prox)+'</b>'):'<b style="color:var(--muted)">—</b>';
+  const res='<div class="box"><h4>Seguimiento UIDE · situación actual</h4><div class="seg-res">'+
+    '<div><span>Estado</span><b>'+(u?esc(u.estado||'—'):'Sin registros')+'</b></div>'+
+    '<div><span>Incidencia</span>'+(u&&u.inc?'<b style="color:var(--danger)">⚠ Sí</b>':'<b>No</b>')+'</div>'+
+    '<div><span>Próximo seguimiento</span>'+px+'</div>'+
+    '<div><span>Último registro</span><b>'+(u?fmt(u.f):'—')+'</b></div></div></div>';
+  const opt=(L2,sel)=>L2.map(x=>'<option'+(x===sel?' selected':'')+'>'+esc(x)+'</option>').join('');
+  const form='<div class="box"><h4>Nuevo seguimiento</h4><div class="seg-form">'+
+    '<label>Fecha<input type="date" id="seg-f-'+id+'" value="'+HOY+'" max="'+HOY+'"></label>'+
+    '<label>Tipo<select id="seg-t-'+id+'">'+opt(SEG_TIPOS,'Avance')+'</select></label>'+
+    '<label>Estado de la materia<select id="seg-e-'+id+'">'+opt(SEG_ESTADOS,u?u.estado:'En proceso')+'</select></label>'+
+    '<label>Próximo seguimiento<input type="date" id="seg-p-'+id+'" min="'+HOY+'"></label>'+
+    '<label>Registra<input type="text" id="seg-r-'+id+'" list="seg-pers" value="'+esc(SEG_POR)+'" placeholder="Nombre" autocomplete="off"></label>'+
+    '<datalist id="seg-pers">'+['Lara'].concat(PERSONAS.filter(x=>x!=='Lara')).map(x=>'<option value="'+esc(x)+'">').join('')+'</datalist></div>'+
+    '<textarea id="seg-n-'+id+'" maxlength="'+MAX_TXT+'" oninput="contarTxt(this)" placeholder="Avance, pendientes, qué se habló y con quién, compromisos (ej.: compromiso docente 21/12)…" style="min-height:64px"></textarea><div class="mini" id="'+'seg-n-'+id+'-cnt" style="text-align:right;margin-top:2px">0 / '+MAX_TXT+' caracteres</div>'+
+    '<div class="row2" style="align-items:center"><label class="seg-chk"><input type="checkbox" id="seg-i-'+id+'"'+(u&&u.inc?' checked':'')+'> Presenta incidencia</label>'+
+    '<button class="btn pri" style="margin-left:auto" onclick="guardarSeg(\''+id+'\')">Guardar seguimiento</button></div>'+
+    '<div class="mini" style="margin-top:6px">La incidencia se queda marcada en los siguientes registros hasta que la desmarques. Si te equivocas, guarda un registro nuevo que lo corrija: el hilo no se borra.</div></div>';
+  const lista=L.slice().reverse().map(x=>{const esc2=new Date(x.reg);const dEsc=ymd(esc2);
+    return '<div class="ev"><span class="f">'+fmt(x.f)+'</span><div>'+
+      (x.tipo?'<span class="seg-tag">'+esc(x.tipo)+'</span>':'')+(x.estado?'<span class="seg-tag est">'+esc(x.estado)+'</span>':'')+(x.inc?'<span class="seg-tag inc">⚠ Incidencia</span>':'')+(x.prox?'<span class="seg-tag px">Próx. '+fmt(x.prox)+'</span>':'')+
+      (x.txt?'<div class="seg-txt">'+esc(x.txt)+'</div>':'')+
+      '<div class="w">'+esc(x.por)+(x.reg&&dEsc!==x.f?' · escrito el '+fmt(dEsc)+' '+String(esc2.getHours()).padStart(2,'0')+':'+String(esc2.getMinutes()).padStart(2,'0'):'')+'</div></div></div>'}).join('');
+  const hilo='<div class="box"><div class="row2" style="margin:0 0 8px;align-items:center"><h4 style="margin:0">Hilo de seguimiento ('+L.length+')</h4>'+
+    (L.length?'<button class="btn" style="margin-left:auto" onclick="copiarSeg(\''+id+'\')">📋 Copiar para UIDE</button>':'')+'</div>'+
+    (lista||'<div class="mini">Aún no hay seguimientos. El primero que guardes aparecerá aquí; el más reciente siempre arriba.</div>')+'</div>';
+  return res+form+hilo}
+function guardarSeg(id){const s=ST[id];const g=k=>document.getElementById('seg-'+k+'-'+id);
+  const por=(g('r').value||'').trim(),txt=(g('n').value||'').trim().slice(0,MAX_TXT),tipo=g('t').value,est=g('e').value,inc=g('i').checked,prox=g('p').value||'';
+  const hoy=ymd(new Date());let f=g('f').value||hoy;if(f>hoy){toast('No se puede registrar una fecha futura: se usa hoy');f=hoy}
+  if(!txt){toast('Escribe el avance o los pendientes primero');g('n').focus();return}
+  if(prox&&prox<hoy){toast('El próximo seguimiento no puede ser una fecha pasada');return}
+  if(!por){toast('Escribe quién lo registra');g('r').focus();return}
+  SEG_POR=por;try{localStorage.setItem('gc_seg_por',por)}catch(e){}
+  const l='Seguimiento UIDE: '+tipo+' · '+est+(inc?' · ⚠ Incidencia':'')+(prox?' · Próx. '+prox.slice(8,10)+'/'+prox.slice(5,7)+'/'+prox.slice(0,4):'');
+  s.eventos.push({f,ts:f===hoy?Date.now():new Date(+f.slice(0,4),+f.slice(5,7)-1,+f.slice(8,10),12).getTime(),t:'segUIDE',l,nota:txt,por});
+  FICHA_TAB='seguimiento';guardar();render();toast('Seguimiento guardado'+(prox?' · próximo '+fmtc(prox):''))}
+function copiarSeg(id){const a=DATOS.find(x=>x.id===id),s=ST[id],L=segLista(s),u=L[L.length-1];
+  const t=[a.materia+(a.programa?' — '+a.programa:''),'Estado actual: '+(u?u.estado:'—')+(u&&u.inc?' · CON INCIDENCIA':'')+(u&&u.prox?' · Próximo seguimiento: '+fmt(u.prox):''),'']
+    .concat(L.map(x=>fmt(x.f)+' · '+x.tipo+' · '+x.estado+(x.inc?' · INCIDENCIA':'')+(x.prox?' · Próx. '+fmt(x.prox):'')+'\n'+x.txt+'\n')).join('\n');
+  const ok=()=>toast('Copiado: '+L.length+' seguimiento(s) en orden cronológico');
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,()=>copiarSegViejo(t,ok));else copiarSegViejo(t,ok)}
+function copiarSegViejo(t,ok){const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');ok()}catch(e){toast('No se pudo copiar')}ta.remove()}
 function cajaVideo(a){const s=ST[a.id],v=vidDe(s),d=v.e==='sol'&&v.f?diasHab(v.f,HOY):0;
   const col={pend:'var(--warn)',sol:d>=5?'var(--danger)':'#1f5fa8',rec:'var(--ok)',na:'var(--muted)'}[v.e];
   const txt=v.e==='sol'?'Solicitado el '+fmt(v.f)+(v.n>1?' ('+v.n+' veces)':'')+' · hace '+d+' día'+(d===1?'':'s')+' hábil'+(d===1?'':'es'):v.e==='rec'?'Recibido el '+fmt(v.f):v.e==='na'?'No aplica':'Pendiente: todavía no se ha pedido';
@@ -1595,6 +1671,7 @@ const FAQ=[
 ['¿Qué adelanto en mis tiempos libres?','tiempo libre libres tiempos muertos adelantar desocupada desocupado sin trabajo que hago qué hago nada pendiente','En el Dashboard, tarjeta <b>Para adelantar en tiempos libres</b>: las asignaturas que escribe el equipo con IA, ordenadas por la fecha en que conviene empezar.'],
 ['¿Cuándo se envía el encargo docente?','encargo enviar cuando cuándo fecha docente sabado sábado domingo','El día que dice UIDE (no se negocia), hacia las 2 p. m., y <b>sale solo</b>. Si cae en sábado, domingo o festivo, el siguiente día hábil. Solo si se envía a mano hay que registrar <b>Encargo docente enviado</b>.'],
 ['Dice "cambios sin guardar"','guardar guardado sin guardar no guarda sheet error conexion conexión','Espera unos segundos: se reintenta solo. No cierres la pestaña hasta ver el ✓ abajo a la izquierda; si no aparece, revisa tu internet.'],
+['¿Cómo llevo el seguimiento para UIDE?','seguimiento uide incidencia incidencias proximo próximo revisar pendiente pendientes avance trasladar copiar estado','En la ficha de la asignatura, pestaña <b>Seguimiento UIDE</b>: elige fecha, tipo y estado, escribe el avance o los pendientes, marca <b>Presenta incidencia</b> si la hay y pon la fecha del <b>Próximo seguimiento</b>. Se guarda en orden de escritura (el más reciente arriba). Con <b>📋 Copiar para UIDE</b> copias todo el hilo en orden cronológico para pegarlo en el Excel o en un correo. La pestaña se pone en rojo si hay incidencia y en naranja cuando llega la fecha del próximo seguimiento.'],
 ['¿Cómo dejo una nota?','nota comentario anotar observacion observación escribir trazabilidad','Escribe en <b>Nota opcional</b> y dale <b>Guardar solo la nota</b>, o déjala escrita antes de cualquier botón y queda pegada a ese registro.']
 ];
 const STOP=new Set('el la los las un una unos unas de del al a y o que en con por para se me mi lo le les su es ya no si como cómo qué que cual cuál hay esta está este esto pero mas ese esa eso yo tengo hago hacer hace debo puedo'.split(' '));
@@ -1613,7 +1690,7 @@ function preguntar(qq){const inp=document.getElementById('ay-q');const q=(qq||in
   try{COLA.push({accion:'guardar',hoja:'Preguntas',enc:JSON.stringify(['ID','Fecha','Pregunta','Respuesta mostrada','Encontrada']),fila:JSON.stringify(['pq'+Date.now(),new Date().toISOString(),q.slice(0,300),r.length?FAQ[r[0].i][0]:'',r.length?'Sí':'No'])});procesarCola()}catch(e){}}
 
 /* ── Versión del dashboard: súbela (AAAAMMDDnn) cada vez que se publica un contenidos.html nuevo ── */
-const DASHBOARD_VERSION = 2026121601;
+const DASHBOARD_VERSION = 2026121702;
 async function revisarVersionPublicada(){if(document.hidden||location.protocol==='file:')return;
   try{const r=await fetch(location.pathname+'?nv='+Date.now(),{cache:'no-store'});if(!r.ok)return;const m=/DASHBOARD_VERSION\s*=\s*(\d+)/.exec(await r.text());
     if(m&&+m[1]>DASHBOARD_VERSION)document.getElementById('ver-nueva').style.display='block'}catch(e){}}
