@@ -1050,7 +1050,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026121704;
+const DASHBOARD_VERSION = 2026121705;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -7348,11 +7348,11 @@ function renderAsignaturas(filtro){
         </div>
         <div id="unit-${a.id}-cierre" class="form-section" style="display:none">
           <div class="ind-title" style="margin-bottom:6px">${_compl?'Cierre de la materia':'Cierre de diseño'}</div>
-          <div style="font-size:11px;color:var(--muted);margin-bottom:10px">${_compl?'Banner, 5 puntos de diseño y 4 de video. Con todo marcado la asignatura se cierra sola; el correo a UIDE sale cuando Calidad apruebe la salida.':'Banner y 5 puntos de revisión. Cuando diseño y video tengan su cierre completo, la asignatura se cierra sola; el correo a UIDE sale cuando Calidad apruebe la salida.'}</div>
-          <div class="asset-chk${bannerHechoAsig(a)?' done':''}" style="cursor:default;margin-bottom:14px">
+          <div style="font-size:11px;color:var(--muted);margin-bottom:10px">${_compl?'5 puntos de diseño y 4 de video. Con todo marcado la asignatura se cierra sola; el correo a UIDE sale cuando Calidad apruebe la salida.':'Banner y 5 puntos de revisión. Cuando diseño y video tengan su cierre completo, la asignatura se cierra sola; el correo a UIDE sale cuando Calidad apruebe la salida.'}</div>
+${_compl?'':`<div class="asset-chk${bannerHechoAsig(a)?' done':''}" style="cursor:default;margin-bottom:14px">
             <input type="checkbox" ${bannerHechoAsig(a)?'checked':''} disabled style="cursor:default;opacity:.7">
             <span>Banner <span style="font-size:11px;color:var(--muted)">(se completa con el timer “Creación de banner”)</span></span>
-          </div>
+          </div>`}
           ${_compl
             ? `${_revisorSelectHTML()}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;align-items:start"><div>${_revisionFrenteHTML(a,'diseno',true)}</div><div>${_revisionFrenteHTML(a,'video',true)}</div></div>`
             : _revisionFrenteHTML(a,'diseno')}
