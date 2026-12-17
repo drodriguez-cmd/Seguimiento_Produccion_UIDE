@@ -1050,7 +1050,7 @@ const API = 'https://script.google.com/macros/s/AKfycby9AS8M2My3A-wo888A0-wUJ-v9
 // que vengan de una versión más vieja que su VERSION_MINIMA: así una pestaña vieja que alguien dejó abierta ya no
 // puede deshacer un reparto ni cambiar asignaciones. Timers y sesiones se guardan desde cualquier versión.
 // AL CAMBIAR EL EQUIPO O LAS REGLAS DE REPARTO: subir este número Y la VERSION_MINIMA del Apps Script al mismo valor.
-const DASHBOARD_VERSION = 2026121603;
+const DASHBOARD_VERSION = 2026121701;
 let _versionVieja = false;
 function avisarVersionVieja(motivo){
   _versionVieja = true;
@@ -1607,7 +1607,7 @@ function renderCelulasDir(){
         <div style="font-size:10.5px;color:var(--muted);line-height:1.2">Promedio<br>al entregar</div>
         <div style="font-size:14px;font-weight:700;margin-top:2px;color:${!pe?'var(--muted)':pe.prom<=pe.obj+1e-9?'#15803d':'#b45309'}">${pe?fmtTranscurrido(pe.prom):'—'}</div>
         ${pe?`<div style="font-size:10px;color:var(--muted)">objetivo ${pe.obj} d</div>`:''}</div>`;
-  const celulasHTML = [...UNIDADES_DISENO.filter(id=>!_salioDelEquipo(id)), ..._apoyoDisenoConMateria()].map((id)=>{
+  const celulasHTML = [...UNIDADES_DISENO.filter(id=>!_salioDelEquipo(id)), ..._apoyoDisenoConMateria(), ..._completaExtraConMateria()].map((id)=>{
     const cfg = CELULA_CFG[id];
     // Solo cuenta como "activa" si su DISEÑO aún no está completo (el video puede seguir pendiente sin bloquearla)
     const asigActiva = todas.find(a=>a.celula===id && a.status==='En producción' && !disenoCompletoAsig(a));
@@ -1641,9 +1641,14 @@ function renderCelulasDir(){
     const _vuelveTxt = _vuelve ? ' · vuelve '+_dispTxt(_vuelve) : '';
     // 16-dic-2026 (Juan Diego): si está trabajando, se ve como cualquiera (En producción / En cierre), sin «luego pausa».
     // La fecha de regreso solo se muestra cuando ya está en pausa.
-    const statusLabel = asigActiva ? 'En producción' : cierre ? 'En cierre' : !activaEnEquipo ? '⏸ Pausado'+_vuelveTxt : 'Libre';
-    const statusColor = asigActiva ? '#d97706' : cierre ? '#b45309' : !activaEnEquipo ? '#6b7280' : '#16a34a';
-    const statusBg = asigActiva ? 'rgba(217,119,6,.1)' : cierre ? 'rgba(234,179,8,.16)' : !activaEnEquipo ? 'rgba(107,114,128,.12)' : 'rgba(22,163,74,.1)';
+    // 17-dic-2026 (Juan Diego, caso del cumpleaños de Juliana Zarate): si HOY tiene una ausencia registrada (Ausencias),
+    // se ve «⏸ Pausado · vuelve dd/mm» aunque tenga materia. Su reloj ya no corría ese día; ahora también se ve.
+    const _ausHoy = (()=>{ try{ return estaAusente(cfg.label, _ymdLocal(new Date())); }catch(e){ return false; } })();
+    const _vuelveAus = _ausHoy ? (()=>{ try{ const cal=calendarioDe(cfg.label), d=new Date(); d.setHours(12,0,0,0); let g=0; do{ d.setDate(d.getDate()+1); }while(!esDiaHabil(d, cal, cfg.label) && g++<60); return ' · vuelve '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0'); }catch(e){ return ''; } })() : '';
+    const _pausaVista = _ausHoy || (!activaEnEquipo && !asigActiva && !cierre);
+    const statusLabel = _ausHoy ? '⏸ Pausado'+_vuelveAus : asigActiva ? 'En producción' : cierre ? 'En cierre' : !activaEnEquipo ? '⏸ Pausado'+_vuelveTxt : 'Libre';
+    const statusColor = _pausaVista ? '#6b7280' : asigActiva ? '#d97706' : cierre ? '#b45309' : '#16a34a';
+    const statusBg = _pausaVista ? 'rgba(107,114,128,.12)' : asigActiva ? 'rgba(217,119,6,.1)' : cierre ? 'rgba(234,179,8,.16)' : 'rgba(22,163,74,.1)';
     const barColor = cierre ? '#ca8a04' : pct>=60 ? '#16a34a' : pct>=30 ? '#d97706' : cfg.color;
     const otrosCierre = enCierre.filter(a=>a!==cierre);
     const cierreTxt = cierre
@@ -1660,7 +1665,7 @@ function renderCelulasDir(){
       : '';
 
     // 15-dic-2026 (Juan Diego): orden En cierre → En producción → Libre → Pausado; a igual estado, más checks arriba
-    const _rk = asigActiva ? 1 : cierre ? 0 : !activaEnEquipo ? 3 : 2;
+    const _rk = _ausHoy ? 3 : asigActiva ? 1 : cierre ? 0 : !activaEnEquipo ? 3 : 2;
     return { rk:_rk, ck:(cierre && !asigActiva) ? avCierre.hechos : dHechos, pc:pct, html:`<div style="display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--border);opacity:${activaEnEquipo||terminandoAntesDePausa?1:.55}">
       <div style="width:12px;height:12px;border-radius:50%;background:${cfg.color};flex-shrink:0"></div>
       <div style="flex:1;min-width:0">
@@ -1675,7 +1680,7 @@ function renderCelulasDir(){
         <div style="height:5px;background:var(--border);border-radius:3px;overflow:hidden;margin-bottom:4px">
           <div style="height:100%;width:${pct}%;background:${barColor};border-radius:3px;transition:width .4s"></div>
         </div>
-        <div style="font-size:11px;font-weight:600;color:${barColor};text-align:right">${cierre ? 'cierre '+avCierre.hechos+'/'+avCierre.total : asigActiva ? 'diseño '+dHechos+'/'+totalDisenoAsig(asigActiva) : '0%'}</div>
+        <div style="font-size:11px;font-weight:600;color:${barColor};text-align:right">${cierre ? 'cierre '+avCierre.hechos+'/'+avCierre.total : asigActiva ? (esCompleta(asigActiva)?'materia ':'diseño ')+dHechos+'/'+totalDisenoAsig(asigActiva) : '0%'}</div>
         ${asigBarra ? `<div style="font-size:10px;color:var(--muted);text-align:right" title="Avance de toda la materia: diseño y video juntos">total asignatura ${progAsigVista(asigBarra)}%</div>` : ''}
       </div>
       ${_colDias(dias, diasVencida, 'Tiempo transcurrido de su diseño en días hábiles (igual que en la pestaña Tiempos)')}
@@ -2038,6 +2043,7 @@ function getTurnoVideo(asig){ return siguienteVideoPersona(asig); }
 function avanzarTurnoVideo(asig){
   // Devuelve a quién le toca AHORA según los datos. No hay que "avanzar" nada:
   // al guardar la nueva asignatura con su videoPersona, la siguiente llamada ya ve el cambio.
+  if(esCompleta(asig)) return '';   // materia completa: el video lo hace la misma persona de la materia
   return siguienteVideoPersona(asig);
 }
 
@@ -2174,6 +2180,7 @@ function faltaCierreFrente(a, esVideo){
 // ¿Entregables del frente listos pero aún sin terminar su parte del cierre? (para Tiempos y la tarjeta)
 function frenteFaltaCierre(a, esVideo){
   if(!a || a.tipo!=='celula' || a.status==='Completada' || a.status==='Pausada') return false;
+  if(esVideo && esCompleta(a)) return false;
   if(!_frenteEntregablesListos(a, esVideo)) return false;
   return faltaCierreFrente(a, esVideo).length>0;
 }
@@ -2490,6 +2497,7 @@ function felicitarSiTermino(a, antes, preferVideo){
     if(frente===null) return;
     const clave=a.id+'|'+(frente?'v':'d'); if(_felicitado[clave]) return; _felicitado[clave]=true; // una vez por pestaña
     const esVideo=frente, P = esVideo ? a.videoPersona : a.celula; if(!P) return;
+    const _parte = esVideo ? 'video' : (esCompleta(a) ? 'la materia completa' : 'diseño');
     const nombre = esVideo ? P : (CELULA_CFG[P]?.label || P);
     const yo = _soyYo(nombre);
     const pila = nombre.split(' ')[0];
@@ -2498,13 +2506,13 @@ function felicitarSiTermino(a, antes, preferVideo){
     _felicitacion = { sigId: sig ? sig.id : null };
     document.getElementById('modal-felicidades-tit').textContent = yo ? '¡Felicidades, '+pila+'! 🥳' : '¡'+pila+' terminó su parte! 🥳';
     document.getElementById('modal-felicidades-txt').innerHTML =
-      (yo ? 'Terminaste tu parte de '+(esVideo?'video':'diseño')+' de ' : 'Terminó su parte de '+(esVideo?'video':'diseño')+' de ')+'<b>'+esc(a.nombre)+'</b>. ✨'+
+      (esCompleta(a) ? (yo ? 'Terminaste ' : 'Terminó ')+'la materia completa (diseño y video) de ' : (yo ? 'Terminaste tu parte de '+_parte+' de ' : 'Terminó su parte de '+_parte+' de '))+'<b>'+esc(a.nombre)+'</b>. ✨'+
       '<div style="margin-top:10px;padding:9px 12px;border-radius:10px;background:var(--bg3);text-align:left;font-size:12.5px">'+(yo?'Revisaste':'Revisó')+' que cada entregable:<div style="margin-top:4px">✅ Cumpla los estándares de calidad<br>✅ No tenga errores<br>✅ Esté en su carpeta</div></div>'+
       '<div style="margin-top:8px;font-weight:600">¡Gracias por tu trabajo! 🙌</div>'+
       (cierreCompletoAsig(a) ? '<br>🎓 Con esto la materia quedó lista: pasa a Calidad de salida y, cuando Calidad la apruebe, sale el correo a UIDE.' : '')+
       '<div style="margin-top:12px;padding:10px;border-radius:10px;background:rgba(34,197,94,.10)">'+
       (sig ? '👉 <b>Siguiente:</b> '+(yo?'continúa con':'continúa con')+' <b>'+esc(sig.nombre)+'</b>'+(sig.fechaLimite?' <span style="color:var(--muted);font-size:12px">(lanza '+fmtFecha(sig.fechaLimite)+')</span>':'')+'<div style="font-size:11.5px;color:var(--muted);margin-top:4px">Con el botón te la abro en Asignaturas.</div>'
-           : '☕ '+(yo?'Por ahora no tienes':'Por ahora no tiene')+' otra asignatura en '+(esVideo?'video':'diseño')+'. En cuanto llegue una, el dashboard te la asigna.')+'</div>';
+           : '☕ '+(yo?'Por ahora no tienes':'Por ahora no tiene')+' otra asignatura'+(esCompleta(a)?'':' en '+_parte)+'. En cuanto llegue una, el dashboard te la asigna.')+'</div>';
     document.getElementById('modal-felicidades-sig').style.display = sig ? '' : 'none';
     cerrarRecordatorioCierre(); cerrarAvance();
     document.getElementById('modal-felicidades').style.display='flex';
@@ -2572,7 +2580,7 @@ async function cargarRevisiones(){
 }
 // Lista de puntos de revisión de un frente (pestañas Cierre Diseño / Cierre Video)
 function _revisionFrenteHTML(a, frente){
-  const it=itemsFrenteAsig(a, frente), rv=_revDe(a), hechos=it.filter(k=>rv[k]&&rv[k].ok).length;
+  const it=_itemsCierreTab(a, frente), rv=_revDe(a), hechos=it.filter(k=>rv[k]&&rv[k].ok).length;
   const yo=localStorage.getItem('revisorNombre')||'';
   return `<div class="ind-title" style="margin:0 0 8px">Revisión de calidad · ${frente==='video'?'video':'diseño'} <span id="rev-count-${frente}-${a.id}">${hechos}/${it.length}</span></div>
     <div style="font-size:12px;margin-bottom:8px">Revisa:
@@ -2604,7 +2612,7 @@ function toggleRevision(asigId, item, el){
     el.classList.toggle('done',nuevo);
     const chk=el.querySelector('input[type=checkbox]'); if(chk) chk.checked=nuevo;
     const info=el.querySelector('.rev-info'); if(info) info.textContent = nuevo ? ('✓ '+revisor+' · '+fmtFecha(fecha)) : '';
-    const fv=REVISION_ITEMS_FRENTE.video.includes(item)?'video':'diseno', it=itemsFrenteAsig(a, fv);
+    const fv=REVISION_ITEMS_FRENTE.video.includes(item)?'video':'diseno', it=_itemsCierreTab(a, fv);
     const cnt=document.getElementById('rev-count-'+fv+'-'+asigId); if(cnt) cnt.textContent=it.filter(k=>a.revision[k]&&a.revision[k].ok).length+'/'+it.length;
   }
   if(nuevo) verificarAutoCompletado(asigId);
@@ -3252,7 +3260,9 @@ function mismaPersona(a, b){ const x=_primerNombre(a), y=_primerNombre(b); retur
 function infoFrente(a, esVideo, soloPersona){
   if(!a) return { iniciado:false };
   const MIN_JORNADA = 480;
+  const _compl = esCompleta(a);
   const esDelFrente = (persona, rol) => {
+    if(_compl) return !esVideo;   // materia completa: todo es de la persona (no hay frente de video aparte)
     const rolMin = String(rol||'').toLowerCase();
     // Quienes salieron de video siguen contando como video en lo que ya registraron, salvo que una sesión
     // se registre expresamente como diseño.
@@ -3339,7 +3349,15 @@ const REVISION_LBL_2027 = {
   html:'Un HTML por subtema en el .zip de su clase: título correcto, interactivos que funcionan y todas las imágenes cargan'
 };
 function _pqCierre2026(){ return '<div class="pq-mut">Si tu materia va con la metodología 2026: '+REVISION_ITEMS.filter(([k])=>REVISION_ITEMS_FRENTE.diseno.includes(k)).map(([,l])=>_pqEsc(l)).join(' · ')+'.</div>'; }
-function itemsFrenteAsig(a, frente){ return frente==='video' ? REVISION_ITEMS_FRENTE.video : (es2027(a) ? REVISION_DISENO_2027 : REVISION_ITEMS_FRENTE.diseno); }
+function itemsFrenteAsig(a, frente){
+  if(esCompleta(a)) return frente==='video' ? [] : [...REVISION_DISENO_2027, ...REVISION_ITEMS_FRENTE.video];   // la persona cierra todo
+  return frente==='video' ? REVISION_ITEMS_FRENTE.video : (es2027(a) ? REVISION_DISENO_2027 : REVISION_ITEMS_FRENTE.diseno);
+}
+// Puntos que se MUESTRAN en cada pestaña de cierre (en una materia completa las dos pestañas son de la misma persona)
+function _itemsCierreTab(a, frente){
+  if(esCompleta(a)) return frente==='video' ? REVISION_ITEMS_FRENTE.video : REVISION_DISENO_2027;
+  return itemsFrenteAsig(a, frente);
+}
 let _cacheTiempos = {};
 function _ultimaAsignacionMs(log, asigId, persona){ const arr=(log||{})[asigId]||[]; for(let i=arr.length-1;i>=0;i--) if(arr[i].persona===persona) return arr[i].ms; return null; }
 function _esDelFrenteT(persona, rol, esVideo){
@@ -3350,7 +3368,7 @@ function _esDelFrenteT(persona, rol, esVideo){
 }
 // ¿Hay un timer abierto (corriendo o en pausa) de ese frente en esta asignatura?
 function _timerAbiertoFrente(a, esVideo){
-  const es = t => (_esDeAsig(t,a)) && _esDelFrenteT(t.persona, t.rol, esVideo);
+  const es = t => (_esDeAsig(t,a)) && (esCompleta(a) ? !esVideo : _esDelFrenteT(t.persona, t.rol, esVideo));
   // Un timer sigue en STATE.timers mientras no se complete (corriendo o en pausa)
   if(Object.values(STATE.timers||{}).some(t=>t && es(t))) return true;
   const localIds = Object.keys(STATE.timers||{});
@@ -3358,6 +3376,7 @@ function _timerAbiertoFrente(a, esVideo){
 }
 // Hora en que la persona TERMINÓ su frente en esta asignatura (incluida su parte de la revisión). null = aún no.
 function finFrenteTiempos(a, esVideo, info){
+  if(esVideo && esCompleta(a)) return null;   // materia completa: no hay frente de video aparte
   info = info || infoFrente(a, esVideo);
   const items = itemsFrenteAsig(a, esVideo?'video':'diseno'), rv = _revDe(a);
   if(a.status!=='Completada'){
@@ -3636,6 +3655,7 @@ function progAsig(a){
   // Siempre usar assets como fuente de verdad (estándar Y célula).
   // Los assets se marcan automáticamente al completar timers y al cargar desde Sheets.
   if(!a.assets) return 0;
+  if(esCompleta(a)) return Math.round(disenoHechosAsig(a)/totalDisenoAsig(a)*100);
   let total=0,done=0;
   ['u1','u2','u3'].forEach(u=>{
     if(!a.assets[u]) return;
@@ -3695,24 +3715,89 @@ function es2027(a){
 }
 const TAREAS_GENIALLY_DISENO = ['Creación de Guión Genially','Genially','Revisión Geniallys'];
 function clavesDisenoAsig(a){ return es2027(a) ? ['html','infografia','imagenes'] : ['html','genially','infografia','imagenes']; }
-function totalDisenoAsig(a){ return clavesDisenoAsig(a).length*3; }
+function totalDisenoAsig(a){ return clavesDisenoAsig(a).length*3 + (esCompleta(a) ? COMPLETA_GLOBALES.length+1+3 : 0); }
 // 12-dic-2026 (Juan Diego): "Cargue a Canvas" es un timer GENERAL (sin clase) de la metodología 2027: se sube el HTML a Canvas y se
 // revisa que funcione. No es un entregable (no marca casillas) ni es obligatorio para el cierre; su tiempo cuenta como diseño.
 const TAREAS_SOLO_2027 = ['Cargue a Canvas'];
 // 16-dic-2026 (Juan Diego): nombres que se MUESTRAN en las listas de tareas. El valor guardado no cambia (sesiones y marcas siguen igual).
 const TAREA_LBL = { 'Video':'Video Clase', 'Infografía':'Infografías' };
-function tareaLbl(t){ return TAREA_LBL[t] || t; }
-function tareasParaAsig(a, lista){ return (a ? es2027(a) : true) ? (lista||[]).filter(t=>!TAREAS_GENIALLY_DISENO.includes(t)) : (lista||[]).filter(t=>!TAREAS_SOLO_2027.includes(t)); }
-function revLabel(a, k, lbl){ return (es2027(a) && REVISION_LBL_2027[k]) ? REVISION_LBL_2027[k] : lbl; }
-function disenoHechosAsig(a){ let n=0; const K=clavesDisenoAsig(a); ['u1','u2','u3'].forEach(u=>K.forEach(k=>{ if(a?.assets?.[u]?.[k]) n++; })); return n; }
+function tareaLbl(t, a){ if(t==='Geniallys RDA' && a && esCompleta(a)) return 'HTML RDAs'; return TAREA_LBL[t] || t; }
+function tareasParaAsig(a, lista){
+  if(a && esCompleta(a) && lista && (lista.includes('HTML') || lista.includes('Video'))){
+    // materia completa: la persona ve todas sus tareas (diseño y video), sea cual sea el rol elegido
+    const todas=[...new Set([...TAREAS_CELULA.diseno, ...TAREAS_CELULA.video])];
+    return todas.filter(t=>!TAREAS_GENIALLY_DISENO.includes(t));
+  }
+  return (a ? es2027(a) : true) ? (lista||[]).filter(t=>!TAREAS_GENIALLY_DISENO.includes(t)) : (lista||[]).filter(t=>!TAREAS_SOLO_2027.includes(t)); }
+const REVISION_LBL_COMPLETA = { v_rda:'HTML de RDA: la información coincide con la matriz de arranque' };
+function revLabel(a, k, lbl){ if(esCompleta(a) && REVISION_LBL_COMPLETA[k]) return REVISION_LBL_COMPLETA[k]; return (es2027(a) && REVISION_LBL_2027[k]) ? REVISION_LBL_2027[k] : lbl; }
+// ══ MATERIA COMPLETA POR PERSONA (17-dic-2026, Juan Diego) ══
+// Desde las materias que se lanzan en febrero de 2027, UNA persona hace la materia entera (diseño y video). Ya no hay
+// frente de video aparte: los videos, el HTML de RDA y el banner son entregables de la misma persona.
+//  · Checks (16): Globales = Video Intro, Video Profesor, HTML RDAs y Banner; cada clase = HTML, Infografía, Imágenes y Video Clase N.
+//  · Plazo: 3 días hábiles por materia (el mismo objetivo de diseño). Pre-asignación de la siguiente: al llevar 9 de 16.
+//  · Reciben materias completas: las diseñadoras y Juliana Gutiérrez (COMPLETA_EXTRA). Juliana G. solo cuando termine los
+//    videos que tiene de materias anteriores (enero).
+//  · En los datos: la persona va en «Celula»; «Video Persona» queda vacío. Las sesiones de video de la materia cuentan en
+//    el frente de la persona (Tiempos, días, avance), sin fila de video aparte.
+const COMPLETA_DESDE_LANZ = '2027-02-01';
+const COMPLETA_DESDE_MS = Date.parse('2026-12-17T00:00:00-05:00');   // lo completado antes sigue como antes
+const COMPLETA_UMBRAL_PRE = 9;
+const COMPLETA_EXTRA = ['JulianaG'];          // personas de video que también reciben materias completas
+const COMPLETA_GLOBALES = ['video_intro','video_profesor','geniallys_rda'];   // + banner (timer «Creación de banner»)
+const COMPLETA_VIDEO_CLASE = { u1:'video_c1', u2:'video_c2', u3:'video_c3' };
+function esCompleta(a){
+  if(!a || a.tipo!=='celula' || !es2027(a)) return false;
+  if(String(a.fechaLimite||'').slice(0,10) < COMPLETA_DESDE_LANZ) return false;
+  if(a.status==='Completada'){ const fc=Date.parse(a.fechaCompletado||''); if(!isNaN(fc) && fc<COMPLETA_DESDE_MS) return false; }
+  return true;
+}
+// ¿Esta persona (ID de la cola) puede recibir esta materia?
+function _puedeTomarMateria(id, a){
+  if(!COMPLETA_EXTRA.includes(id)) return true;
+  return !!a && esCompleta(a) && !_videoAnteriorPendiente(id);
+}
+// Videos que esa persona aún tiene de materias que NO son completas (p. ej. Juliana G. con enero)
+function _videoAnteriorPendiente(id){
+  const nombre = CELULA_CFG[id]?.label || id;
+  return STATE.asignaturas.some(a=>a.tipo==='celula' && a.videoPersona===nombre && !esCompleta(a) &&
+    a.status!=='Completada' && a.status!=='Pausada' && a.status!==ST_REVISION && !videoCompletoAsig(a));
+}
+// Las materias completas que quedaron con una editora en «Video Persona» (se asignó antes del cambio) se quedan sin
+// ella si esa editora no ha trabajado nada en la materia. Se escribe al Sheet de una en una y solo lo que cambia.
+function limpiarVideoDeCompletas(){
+  if(typeof _versionVieja!=='undefined' && _versionVieja) return;
+  const ENC=['ID','Nombre','Programa','Fecha Inicio','DF Estimado','Status','Observaciones','Fecha Creacion','Tipo','Celula','Fecha Completado','Fecha Inicio Produccion','Link Curso','Video Persona','Prioridad','Fecha Limite','Prioridad Manual','Fecha Debe Entrar'];
+  const cambiar = STATE.asignaturas.filter(a=>esCompleta(a) && a.videoPersona && a.status!=='Completada' &&
+    !(STATE.sesiones||[]).some(x=>_esDeAsig(x,a) && _mismaPersonaAus(x.persona, a.videoPersona)) &&
+    !Object.values(STATE.timers||{}).concat(STATE.timersSheets||[]).some(t=>t && _esDeAsig(t,a) && _mismaPersonaAus(t.persona, a.videoPersona)));
+  if(!cambiar.length) return;
+  const filas = cambiar.map(a=>{ a.videoPersona=''; return [a.id, a.nombre, a.prog, a.inicio, a.df, a.status, a.obs||'', today(), a.tipo||'celula', a.celula||'', a.fechaCompletado||'', a.fechaInicioProduccion||'', a.link||'', '', a.prioridad||'media', a.fechaLimite||'', a.prioridadManual?'Si':'No', a.fechaDeberiaEntrar||'']; });
+  guardarEstadoLocal();
+  (async()=>{ for(const f of filas){ await sheetActualizar('Asignaturas', ENC, f, ['Video Persona']); } })();
+  console.log('[MATERIA COMPLETA] sin editora aparte:', cambiar.map(a=>a.nombre));
+}
+function _completaExtraConMateria(){ return COMPLETA_EXTRA.filter(id=>STATE.asignaturas.some(a=>a.celula===id && a.tipo==='celula' && a.status!=='Completada' && a.status!=='Pausada')); }
+const UNIDADES_COLA_FN = () => [...UNIDADES_DISENO, ...COMPLETA_EXTRA];
+function disenoHechosAsig(a){
+  let n=0; const K=clavesDisenoAsig(a); ['u1','u2','u3'].forEach(u=>K.forEach(k=>{ if(a?.assets?.[u]?.[k]) n++; }));
+  if(esCompleta(a)){
+    COMPLETA_GLOBALES.forEach(k=>{ if(a?.assets?.global?.[k]) n++; });
+    Object.values(COMPLETA_VIDEO_CLASE).forEach(k=>{ if(a?.assets?.global?.[k]) n++; });
+    if(bannerHechoAsig(a)) n++;
+  }
+  return n;
+}
 function videoHechosAsig(a){ return ['video_intro','video_profesor','geniallys_rda','video_c1','video_c2','video_c3'].filter(k=>a?.assets?.global?.[k]).length; }
 function disenoCompletoAsig(a){
   if(!a?.assets) return false;
+  if(esCompleta(a)) return disenoHechosAsig(a) >= totalDisenoAsig(a);
   const keys=clavesDisenoAsig(a);
   return ['u1','u2','u3'].every(u=> a.assets[u] && keys.every(k=>a.assets[u][k]));
 }
 // ¿Ya terminó el frente de VIDEO de esta asignatura? (independiente de si diseño ya terminó o no)
 function videoCompletoAsig(a){
+  if(esCompleta(a)) return disenoCompletoAsig(a);   // materia completa: el video va dentro de la materia de la persona
   if(!a?.assets?.global) return false;
   const keys=['video_intro','video_profesor','geniallys_rda','video_c1','video_c2','video_c3'];
   return keys.every(k=> a.assets.global[k]);
@@ -4810,7 +4895,7 @@ function updateTareaOptsCelula(){
                  rolCelula==='lider' ? TAREAS_CELULA.lider :
                  rolCelula==='diseno' ? TAREAS_CELULA.diseno : [];
   const _asigT = STATE.asignaturas.find(x=>x.id===document.getElementById('t-asig').value);
-  tareasParaAsig(_asigT, tareas).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=tareaLbl(t); tt.appendChild(o); });
+  tareasParaAsig(_asigT, tareas).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=tareaLbl(t,_asigT); tt.appendChild(o); });
   onTareaTimerChange();
 }
 
@@ -4874,7 +4959,7 @@ function updateTareaOpts(){
   const tt=document.getElementById('t-tarea');
   tt.innerHTML='<option value="">Seleccionar tarea...</option>';
   const _asigT = STATE.asignaturas.find(x=>x.id===document.getElementById('t-asig').value);
-  tareasParaAsig(_asigT, TAREAS_ROL[rol]).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=tareaLbl(t); tt.appendChild(o); });
+  tareasParaAsig(_asigT, TAREAS_ROL[rol]).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=tareaLbl(t,_asigT); tt.appendChild(o); });
   toggleClaseVisibility('t-tarea','t-unidad');
 }
 // ── Funciones de célula integradas en asignatura ──
@@ -4905,6 +4990,8 @@ const CELULA_CFG = {
   // Apoyo en diseño (24-nov-2026): Valentina, de video, diseña materias puntuales asignadas a mano. No entra al reparto
   // automático ni a la pre-asignación (no está en UNIDADES_DISENO); sale en el Dashboard solo mientras tenga una en diseño.
   ValentinaR: { label: 'Valentina Rodríguez', color: '#9333ea', icon: '🟣', lider: 'Valentina Rodríguez', disenador: 'Valentina Rodríguez' },
+  // 17-dic-2026: Juliana Gutiérrez recibe materias completas (diseño y video) desde las de febrero de 2027
+  JulianaG:   { label: 'Juliana Gutiérrez',   color: '#db2777', icon: '🎬', lider: 'Juliana Gutiérrez', disenador: 'Juliana Gutiérrez' },
   JuanDiego: { label: 'Célula Video',    color: '#2563eb', icon: '🎬', lider: 'Valentina Rodríguez', disenador: 'Cristina Alisente' },
   // Legacy — solo para MOSTRAR asignaturas que ya venían en células y siguen en producción
   Gabriel:   { label: 'Célula Gabriel',  color: '#0891b2', icon: '🔵', lider: 'Gabriel Villarejo', disenador: 'Leidy Gonzales' },
@@ -4943,6 +5030,7 @@ const CELULA_LIDERES = {
   Fabian:    { nombre: 'Fabián Patiño',        email: 'fpatino@eigedu.com' },
   Melisa:    { nombre: 'Melisa Pantoja',       email: '' },
   JuanDiego: { nombre: 'Juan Diego Cruz',      email: 'jcruz@eigedu.com' },
+  JulianaG:  { nombre: 'Juliana Gutiérrez',    email: 'jgutierrez@eigedu.com' },
 };
 
 // Emails adicionales del equipo (diseñadores y video)
@@ -4980,13 +5068,13 @@ function estadoCelula(celulaId){
   // mientras otra persona con 6/12 sí (porque su video iba más adelantado).
   const hechosD = activa ? disenoHechosAsig(activa) : 0;
   // 10-dic-2026: en una materia 2027 (9 entregables) se pre-asigna con 5, la misma proporción que 7 de 12
-  const umbralD = activa && es2027(activa) ? 5 : PRE_ASIGN_ENTREGABLES;
+  const umbralD = activa && esCompleta(activa) ? COMPLETA_UMBRAL_PRE : activa && es2027(activa) ? 5 : PRE_ASIGN_ENTREGABLES;
   return { estado: ocupada ? 'ocupada' : 'libre', activa, reserva, tieneReserva: !!reserva, pct, hechosD, umbralD, asig: activa };
 }
 
 function evaluarCargaCelulas(){
   const resultado = {};
-  UNIDADES_DISENO.forEach(id=>{
+  UNIDADES_COLA_FN().forEach(id=>{
     resultado[id] = estadoCelula(id);
   });
   return resultado;
@@ -5006,7 +5094,7 @@ const PRE_ASIGN_ENTREGABLES = 7;
 // Sheet, se usa el respaldo escrito en CELULA_CFG.
 // Si en la hoja Equipo el ID de alguien no es su nombre completo (p. ej. "AlejandraB"), aquí se indica
 // qué ID usa en el Sheet. Así pausar o dar fecha de inicio en esa fila sí le llega al dashboard.
-const EQUIPO_ID_ALIAS = { 'Alejandra Barco': 'AlejandraB', 'ValentinaR': 'Valentina Rodríguez' };
+const EQUIPO_ID_ALIAS = { 'Alejandra Barco': 'AlejandraB', 'ValentinaR': 'Valentina Rodríguez', 'JulianaG': 'Juliana Gutiérrez' };
 function _filaEquipo(id){ return STATE.equipoEstado[id] || STATE.equipoEstado[EQUIPO_ID_ALIAS[id]]; }
 function celulaActiva(id){
   if(DISENO_SALIDA.includes(id)) return false;   // se va de la Fábrica: no recibe más materias
@@ -5051,11 +5139,12 @@ function celulaDisponibleDesde(id){
   return CELULA_CFG[id]?.disponibleDesde || null;
 }
 
-function encontrarCelulaDisponible(excluir=[]){
+function encontrarCelulaDisponible(excluir=[], asig=null){
   const carga = evaluarCargaCelulas();
   const hoy = today();
   const entries = Object.entries(carga).filter(([id])=>{
     if(id==='JuanDiego') return false; // el video va aparte
+    if(!_puedeTomarMateria(id, asig)) return false; // Juliana G.: solo materias completas y con su video anterior terminado
     if(excluir.includes(id)) return false; // p. ej. la persona de la que se está soltando la asignatura
     if(!celulaActiva(id)) return false; // pausada (Sheet, o respaldo en código)
     const disp = celulaDisponibleDesde(id);
@@ -5107,7 +5196,7 @@ async function intentarAutoAsignar(){
     const siguiente = obtenerSiguienteEnCola();
     if(!siguiente) return; // No hay nada en cola
 
-    const disponible = encontrarCelulaDisponible();
+    const disponible = encontrarCelulaDisponible([], siguiente);
     if(!disponible){
       console.log('Cola con asignaturas pero todas las células ocupadas o con reserva');
       return;
@@ -5119,7 +5208,8 @@ async function intentarAutoAsignar(){
     const esPreAsignacion = disponible.tipo === 'preasignacion';
     siguiente.status = esPreAsignacion ? 'En espera' : 'En producción';
     if(!siguiente.tareasCelula) siguiente.tareasCelula = iniciarTareasCelula(disponible.celulaId);
-    if(!siguiente.videoPersona) siguiente.videoPersona = avanzarTurnoVideo(siguiente);
+    if(esCompleta(siguiente)) siguiente.videoPersona = '';   // materia completa: sin editora aparte
+    else if(!siguiente.videoPersona) siguiente.videoPersona = avanzarTurnoVideo(siguiente);
 
     guardarEstadoLocal();
 
@@ -5338,14 +5428,18 @@ function reordenarReservasPorPrioridad(){
 
   reservas.forEach(a=>{ a.celula=''; }); // soltar temporalmente para repartir de cero
 
+  // Cada cupo toma la más urgente que esa persona puede recibir (Juliana G.: solo materias completas)
+  const _usadas = new Set();
   slotsOrdenados.forEach((celulaId, i)=>{
-    const asig = pool[i];
+    const asig = pool.find(x=>!_usadas.has(x.id) && _puedeTomarMateria(celulaId, x));
     if(!asig) return;
+    _usadas.add(asig.id);
     asig.celula = celulaId;
     if(!asig.tareasCelula) asig.tareasCelula = iniciarTareasCelula(celulaId);
-    if(!asig.videoPersona) asig.videoPersona = avanzarTurnoVideo(asig);
+    if(esCompleta(asig)) asig.videoPersona = '';
+    else if(!asig.videoPersona) asig.videoPersona = avanzarTurnoVideo(asig);
   });
-  pool.slice(slots.length).forEach(a=>{ a.celula=''; }); // el resto queda sin célula (cola)
+  pool.filter(x=>!_usadas.has(x.id)).forEach(a=>{ a.celula=''; }); // el resto queda sin célula (cola)
 
   // ¿hubo algún cambio real respecto a como estaba?
   const cambios = [];
@@ -5386,7 +5480,7 @@ function reordenarReservasPorPrioridad(){
 // que las demás vuelvan a competir normalmente en la cola.
 function limpiarReservasDuplicadas(){
   let huboCambios = false;
-  UNIDADES_DISENO.forEach(celulaId=>{
+  UNIDADES_COLA_FN().forEach(celulaId=>{
     const reservasDePersona = STATE.asignaturas.filter(a=>
       a.celula===celulaId && a.tipo==='celula' && a.status==='En espera'
     );
@@ -5522,7 +5616,7 @@ function _diaHabilAnterior(ymd, n){ let d=ymd, c=0; while(c<n){ d=_topeSumarDias
 // Lo que debería estar trabajando cada persona: su activa (En producción) o, si no tiene, su reserva
 function _candidatasSinMovimiento(){
   const out=[];
-  UNIDADES_DISENO.forEach(pid=>{
+  UNIDADES_COLA_FN().forEach(pid=>{
     if(!celulaActiva(pid)) return;
     const mias = STATE.asignaturas.filter(a=>a.celula===pid && a.tipo==='celula' && a.status!=='Completada' && a.status!=='Pausada' && !disenoCompletoAsig(a));
     const activas = mias.filter(a=>a.status==='En producción');
@@ -5544,7 +5638,7 @@ async function liberarSinMovimiento(){
   let movidas=0;
   for(const {a,pid} of inactivas){
     const origen = CELULA_CFG[pid]?.label || pid;
-    const disp = encontrarCelulaDisponible([pid]);
+    const disp = encontrarCelulaDisponible([pid], a);
     if(!disp){
       const k='avisoSinMov_'+a.id+'_'+hoy;
       if(!localStorage.getItem(k)){ localStorage.setItem(k,'1'); toast(`⚠️ "${a.nombre}" lleva un día hábil sin trabajo de diseño con ${origen}, pero no hay nadie libre para tomarla`); }
@@ -6572,7 +6666,7 @@ function updateManualTareas(){
   const tt=document.getElementById('m-tarea');
   tt.innerHTML='<option value="">Seleccionar tarea...</option>';
   const _asigM = STATE.asignaturas.find(x=>x.id===(document.getElementById('m-asig')||{}).value);
-  tareasParaAsig(_asigM, TAREAS_ROL[rol]).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=tareaLbl(t); tt.appendChild(o); });
+  tareasParaAsig(_asigM, TAREAS_ROL[rol]).forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=tareaLbl(t,_asigM); tt.appendChild(o); });
   toggleClaseVisibility('m-tarea','m-unidad');
 }
 
@@ -6969,7 +7063,7 @@ function _asigFrenteHTML(a, esVideo, inf){
   else if(inf && inf.iniciado) sub = 'desde '+fmtFecha(new Date(inf.fechaMs))+' · '+inf.diasTranscurridos+' d transc. · '+inf.diasProduccion.toFixed(1)+' d prod.';
   else sub = quien ? 'sin iniciar' : 'sin persona asignada';
   return `<div class="af">
-    <div class="af-top"><span style="color:var(--muted)">${esVideo?'Video':'Diseño'}</span> <b>${_cEsc(quien||'—')}</b><span class="af-n" style="color:${listo?'#15803d':'var(--text)'}">${hechos}/${total}</span></div>
+    <div class="af-top"><span style="color:var(--muted)">${esVideo?'Video':(esCompleta(a)?'Materia completa':'Diseño')}</span> <b>${_cEsc(quien||'—')}</b><span class="af-n" style="color:${listo?'#15803d':'var(--text)'}">${hechos}/${total}</span></div>
     <div class="af-bar"><i style="width:${pct}%;background:${listo?'#16a34a':col}"></i></div>
     <div class="af-sub" style="${falta?'color:#b45309;font-weight:600':''}">${sub}</div>
   </div>`;
@@ -6985,7 +7079,7 @@ function _asigPersonasTabs(){
 }
 function _asigEsDe(a, v){
   const esVideo = VIDEO_PERSONAS.includes(v) || VIDEO_EXEDITORES.includes(v);
-  return esVideo ? a.videoPersona===v : a.celula===v;
+  return esVideo ? (a.videoPersona===v || (!!a.celula && CELULA_CFG[a.celula]?.label===v)) : a.celula===v;
 }
 function filtrarFechaAsig(){
   _asigFechaTipo = document.getElementById('asig-fecha-tipo')?.value || 'inicio';
@@ -7107,6 +7201,7 @@ function renderAsignaturas(filtro){
     const stBadgeDisplay = statusDisplay==='Completada'?'badge-ok':statusDisplay==='En producción'?'badge-warn':statusDisplay==='Por iniciar'?'badge-info':statusDisplay==='En revisión de calidad'?'badge-blue':'badge-muted';
 
     // Assets HTML
+    const _compl = esCompleta(a);
     const mkAssets=(u,key)=>{
       const ap=a.assets[key];
       // Horas trabajadas en esta clase
@@ -7114,7 +7209,11 @@ function renderAsignaturas(filtro){
       const minsClase=STATE.sesiones.filter(s=>(s.asigId===a.id)&&(s.unidad===key||s.unidad===claseKey||s.unidad==='C'+(key.replace('u','')))).reduce((acc,s)=>acc+s.mins,0);
       const horasLabel=minsClase>0?`<span style="font-size:11px;color:var(--video);margin-left:8px;font-weight:600">${minsToHoras(minsClase)} registradas</span>`:'';
       return `<div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:8px;display:flex;align-items:center">Entregables ${key.toUpperCase().replace('U','Clase ')}${horasLabel}</div>`+
-      ASSETS_POR_UNIDAD.filter(asset=>!(asset==='Genially' && es2027(a))).map(asset=>{
+      ASSETS_POR_UNIDAD.filter(asset=>!(asset==='Genially' && es2027(a))).concat(_compl?['Video Clase '+key.replace('u','')]:[]).map(asset=>{
+        if(/^Video Clase /.test(asset)){   // materia completa: el video de la clase va con su clase
+          const vk=COMPLETA_VIDEO_CLASE[key], vd=!!a.assets.global?.[vk];
+          return `<div class="asset-chk${vd?' done':''}" style="cursor:default"><input type="checkbox" ${vd?'checked':''} disabled style="cursor:default;opacity:.7"><span>${asset}</span></div>`;
+        }
         const k=asset.toLowerCase().replace('í','i').replace('á','a').replace('ó','o');
         const done=ap[k===''?asset.toLowerCase():k]||false;
         const fechaMarcado=a.assetDates&&a.assetDates[key+'_'+k]?
@@ -7138,7 +7237,9 @@ function renderAsignaturas(filtro){
 
     const nomD = a.celula ? (CELULA_CFG[a.celula]?.label||a.celula) : '';
     const sinA='<span style="color:var(--muted);font-weight:400">sin asignar</span>';
-    const quienesHTML = `<div class="ac-col ac-quien"><div>🎨 <span class="ac-l">Diseño:</span> <b>${nomD?_cEsc(nomD):sinA}</b></div><div>🎬 <span class="ac-l">Video:</span> <b>${a.videoPersona?_cEsc(a.videoPersona):sinA}</b></div></div>`;
+    const quienesHTML = _compl
+      ? `<div class="ac-col ac-quien"><div>🧩 <span class="ac-l">Materia completa:</span> <b>${nomD?_cEsc(nomD):sinA}</b></div><div class="ac-l" style="font-size:11px">Diseño y video, la misma persona</div></div>`
+      : `<div class="ac-col ac-quien"><div>🎨 <span class="ac-l">Diseño:</span> <b>${nomD?_cEsc(nomD):sinA}</b></div><div>🎬 <span class="ac-l">Video:</span> <b>${a.videoPersona?_cEsc(a.videoPersona):sinA}</b></div></div>`;
     const stDot = statusDisplay==='Completada'?'#16a34a':statusDisplay==='En producción'?'#d97706':statusDisplay==='Pausada'?'#9ca3af':'#6b7280';
     return `<div class="asig-card"> 
       <div class="asig-head" onclick="toggleAsigBody('${a.id}')">
@@ -7177,10 +7278,11 @@ function renderAsignaturas(filtro){
       <div class="asig-body" id="body-${a.id}">
         <div class="unit-tabs">
           <button class="utab active" onclick="showUnit('${a.id}','general',this)">General</button>
+          ${_compl?`<button class="utab" onclick="showUnit('${a.id}','global',this)">Globales</button>`:''}
           <button class="utab" onclick="showUnit('${a.id}','u1',this)">Clase 1</button>
             <button class="utab" onclick="showUnit('${a.id}','u2',this)">Clase 2</button>
             <button class="utab" onclick="showUnit('${a.id}','u3',this)">Clase 3</button>
-            <button class="utab" onclick="showUnit('${a.id}','global',this)">Videos globales</button>
+            ${_compl?'':`<button class="utab" onclick="showUnit('${a.id}','global',this)">Videos globales</button>`}
             <button class="utab" onclick="showUnit('${a.id}','cierre',this)">Cierre Diseño</button>
             <button class="utab" onclick="showUnit('${a.id}','cierrev',this)">Cierre Video</button>
 
@@ -7188,7 +7290,7 @@ function renderAsignaturas(filtro){
             <button class="utab" onclick="showUnit('${a.id}','comentarios',this)">Comentarios<span id="com-cnt-${a.id}">${_comConteoTxt(a)}</span></button>
         </div>
         <div id="unit-${a.id}-general" class="asig-general">
-        <div class="af-wrap">${_asigFrenteHTML(a,false,infDis)}${_asigFrenteHTML(a,true,infVid)}</div>
+        <div class="af-wrap">${_asigFrenteHTML(a,false,infDis)}${_compl?'':_asigFrenteHTML(a,true,infVid)}</div>
         <div class="asig-meta" style="align-items:center;margin-top:2px">
           ${a.fechaDeberiaEntrar?`<span title="Fecha en que debía entrar de instruccional">Debía entrar ${fmtFecha(a.fechaDeberiaEntrar)}</span>`:''}
           ${sesA.length>0?`<span>${Math.round(sesA.reduce((acc,s)=>acc+s.mins,0)/60)} h en ${sesA.length} sesión${sesA.length>1?'es':''}</span>`:''}
@@ -7202,9 +7304,10 @@ function renderAsignaturas(filtro){
           ${a.fechaLimite?`<span style="font-size:9px;color:var(--muted)" title="${a.prioridadManual?'La cambiaste a mano — ya no se recalcula sola':'Se recalcula sola según la fecha de lanzamiento'}">${a.prioridadManual?'Manual':'Auto'}</span>`:''}
           ${(a.status==='En espera'||a.status==='En producción'||a.status==='Pausada')?`
           <div onclick="event.stopPropagation()" style="display:flex;align-items:center;gap:6px;margin-left:12px">
-            <span class="q-l">Diseño</span>
+            <span class="q-l">${_compl?'Persona':'Diseño'}</span>
             <select id="asigncel-${a.id}" onclick="event.stopPropagation()" style="font-size:11px;padding:4px 8px;border:1px solid var(--border2);border-radius:6px;background:white;max-width:150px">
               ${UNIDADES_DISENO.map(id=>{const c=CELULA_CFG[id];return `<option value="${id}" ${a.celula===id?'selected':''}>${c.label}</option>`;}).join('')}
+              ${esCompleta(a) ? COMPLETA_EXTRA.filter(id=>id!==a.celula).map(id=>`<option value="${id}">${CELULA_CFG[id].label}</option>`).join('') : ''}
               ${(a.celula && !UNIDADES_DISENO.includes(a.celula) && a.celula!=='JuanDiego' && CELULA_CFG[a.celula]) ? `<option value="${a.celula}" selected>${CELULA_CFG[a.celula].label}</option>` : ''}
             </select>
             <button class="btn btn-sm" onclick="event.stopPropagation();asignarCelulaManual('${a.id}',document.getElementById('asigncel-${a.id}').value)" style="background:var(--ok);color:white;border:none;white-space:nowrap">${a.status==='En espera'?'Asignar':'Mover'}</button>
@@ -7236,7 +7339,7 @@ function renderAsignaturas(filtro){
         </div>
         <div id="unit-${a.id}-cierre" class="form-section" style="display:none">
           <div class="ind-title" style="margin-bottom:6px">Cierre de diseño</div>
-          <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Banner y 5 puntos de revisión. Cuando diseño y video tengan su cierre completo, la asignatura se cierra sola; el correo a UIDE sale cuando Calidad apruebe la salida.</div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:10px">${_compl?'Materia completa: la misma persona cierra diseño (banner y 5 puntos) y video (4 puntos, en Cierre Video). Con los dos cierres completos la asignatura se cierra sola; el correo a UIDE sale cuando Calidad apruebe la salida.':'Banner y 5 puntos de revisión. Cuando diseño y video tengan su cierre completo, la asignatura se cierra sola; el correo a UIDE sale cuando Calidad apruebe la salida.'}</div>
           <div class="asset-chk${bannerHechoAsig(a)?' done':''}" style="cursor:default;margin-bottom:14px">
             <input type="checkbox" ${bannerHechoAsig(a)?'checked':''} disabled style="cursor:default;opacity:.7">
             <span>Banner <span style="font-size:11px;color:var(--muted)">(se completa con el timer “Creación de banner”)</span></span>
@@ -7249,7 +7352,14 @@ function renderAsignaturas(filtro){
           ${_revisionFrenteHTML(a,'video')}
         </div>
         <div id="unit-${a.id}-global" class="form-section" style="display:none">
-          <div class="ind-title" style="margin-bottom:8px">Videos globales de la asignatura</div>
+          ${_compl?`<div class="ind-title" style="margin-bottom:8px">Globales de la asignatura</div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Entregables generales (no por clase). Se marcan solos al completar su timer.</div>
+          <div class="assets-grid">
+            ${[['video_intro','Video Intro'],['video_profesor','Video Profesor'],['geniallys_rda','HTML RDAs'],['__banner','Banner']].map(([k,lbl])=>{
+              const done = k==='__banner' ? bannerHechoAsig(a) : !!a.assets.global[k];
+              return `<div class="asset-chk${done?' done':''}" style="cursor:default"><input type="checkbox" ${done?'checked':''} disabled style="cursor:default;opacity:.7"><span>${lbl}${k==='__banner'?' <span style="font-size:11px;color:var(--muted)">(timer “Creación de banner”)</span>':''}</span></div>`;
+            }).join('')}
+          </div>`:`<div class="ind-title" style="margin-bottom:8px">Videos globales de la asignatura</div>
           <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Videos de producción general (no por clase)</div>
           <div class="assets-grid">
             ${[['video_intro','Video Intro'],['video_profesor','Video Profesor'],['geniallys_rda','Geniallys RDA']].map(([k,lbl])=>{
@@ -7269,7 +7379,7 @@ function renderAsignaturas(filtro){
                 <span>${lbl}</span>
               </div>`;
             }).join('')}
-          </div>
+          </div>`}
         </div>
         ${a.tipo==='celula' ? renderCelulaBodyInlineSafe(a) : ''}
         <div id="unit-${a.id}-sesiones" class="card-body" style="display:none">
@@ -8826,6 +8936,7 @@ function _opHabilAnterior(ymd){ let d=ymd; while(!_opEsHabil(d)) d=_opAddDias(d,
 function _opHabilesEntre(a,b){ if(!a||!b||b<a) return 0; let n=0,d=a; while(d<=b){ if(_opEsHabil(d)) n++; d=_opAddDias(d,1); } return n; }
 function _opFrac(a, esVideo){
   if(!a || !a.assets) return 0;
+  if(esCompleta(a)) return esVideo ? 1 : disenoHechosAsig(a)/totalDisenoAsig(a);   // video incluido en la materia
   let total=0, done=0;
   if(!esVideo){
     ['u1','u2','u3'].forEach(u=>clavesDisenoAsig(a).forEach(k=>{ total++; if(a.assets[u] && a.assets[u][k]) done++; }));
@@ -8955,7 +9066,7 @@ function _opProyeccion(filas, hoy, W){
   const est=new Map();
   const get=a=>{ let x=est.get(a.id); if(!x){ const fD=_opFrac(a,false), fV=_opFrac(a,true);
     x={ a, fD, fV, faltaD:OP_DISENO_DIAS*(1-fD), faltaV:OP_VIDEO_DIAS*(1-fV), dOk:false, vOk:false }; est.set(a.id,x); } return x; };
-  UNIDADES_DISENO.filter(celulaActiva).forEach(pid=>{
+  UNIDADES_COLA_FN().filter(celulaActiva).forEach(pid=>{
     const mias=vivas.filter(a=>a.celula===pid && !disenoCompletoAsig(a));
     const fila=[...mias.filter(a=>a.status==='En producción'), ...mias.filter(a=>a.status!=='En producción')].slice(0,2); // activa + pre-asignada
     let acum=0; fila.forEach(a=>{ const x=get(a); acum+=x.faltaD; x.dOk = acum<=disp+1e-9; });
@@ -8969,7 +9080,7 @@ function _opProyeccion(filas, hoy, W){
   vivas.forEach(a=>{
     const x=get(a), dHecho=disenoCompletoAsig(a), vHecho=videoCompletoAsig(a);
     const r=porId.get(a.id), limite=r?r.e1a:'';
-    if((dHecho||x.dOk) && (vHecho||x.vOk)) sale.push(Object.assign({}, x, { limite }));
+    if((dHecho||x.dOk) && (vHecho||x.vOk||esCompleta(a))) sale.push(Object.assign({}, x, { limite }));
     else if(!a.celula && !dHecho) sinPersona++;                       // en la cola, sin persona de diseño
     else { noAlcanzan++; if(limite && limite<=viernes) enRiesgo++; }
   });
@@ -9487,7 +9598,7 @@ async function cargarDesdeSheets(){
       // Patch: asignar videoPersona a TODAS las células sin video (incluye las que están en cola).
       // El video es independiente y puede arrancar antes que diseño, así que las de cola también reciben editor.
       const sinVideo = STATE.asignaturas
-        .filter(a => a.tipo==='celula' && a.celula !== 'JuanDiego' && !a.videoPersona)
+        .filter(a => a.tipo==='celula' && a.celula !== 'JuanDiego' && !a.videoPersona && !esCompleta(a))
         .sort((a,b) => String(a.id).localeCompare(String(b.id)));
       if(sinVideo.length > 0){
         const poolVideo = VIDEO_PERSONAS.filter(p=>celulaActiva(p));
@@ -9767,6 +9878,7 @@ async function cargarDesdeSheets(){
     setSyncStatus('ok');
     // Si alguien se pausó y tenía algo sin arrancar, liberarlo primero (conserva su prioridad)
     liberarAsignaturasDePausados();
+    limpiarVideoDeCompletas();   // 17-dic-2026: las materias completas no tienen editora de video aparte
     const cambioVideo = equipoVideoActivoCambio();
     if(cambioVideo || hayVideoHuerfana()) rebalancearVideoEquipo();
     // Recalcular prioridad por fecha límite (respeta las que ya fueron cambiadas a mano)
