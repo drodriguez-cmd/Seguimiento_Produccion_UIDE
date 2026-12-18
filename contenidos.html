@@ -792,14 +792,17 @@ function initFiltros(){
 function renderAsig(){
   const fq=document.getElementById('f-q').value.toLowerCase().trim(),fp=document.getElementById('f-p').value,ff=document.getElementById('f-fl').value,fm=document.getElementById('f-m').value,ffac=document.getElementById('f-fac').value;
   const ch=[['','Todas'],['curso','En curso'],['alarma','Con alarma']].concat(ETAPAS.map(e=>[e.k,e.l]),[['video','🎬 Video pendiente'],['espera','⏸ En espera']]);
-  document.getElementById('chips').innerHTML=ch.map(c=>'<span class="chip'+(FILTRO.etapa===c[0]?' on':'')+'" onclick="FILTRO.etapa=\''+c[0]+'\';renderAsig()">'+c[1]+'</span>').join('');
+  /* Acceso directo: asignaturas con incidencia marcada en Seguimiento UIDE (se abren en esa pestaña) */
+  const nInc=DATOS.filter(a=>segInc(ST[a.id])).length;ch.push(['incUIDE','⚠ Incidencia UIDE'+(nInc?' <b>'+nInc+'</b>':'')]);
+  document.getElementById('chips').innerHTML=ch.map(c=>'<span class="chip'+(FILTRO.etapa===c[0]?' on':'')+'"'+(c[0]==='incUIDE'&&nInc&&FILTRO.etapa!=='incUIDE'?' style="border-color:#f5c2c2;color:var(--danger)"':'')+' onclick="FILTRO.etapa=\''+c[0]+'\';renderAsig()">'+c[1]+'</span>').join('');
   let l=DATOS.filter(a=>{
     const s=ST[a.id];
     if(FILTRO.etapa==='curso'&&!ACTIVAS.includes(s.etapa))return false;
     if(FILTRO.etapa==='alarma'&&nivel(a)<2)return false;
     if(FILTRO.etapa==='video'&&(!vidPendiente(s)||s.etapa==='fab'))return false;
     if(FILTRO.etapa==='espera'&&!s.espera)return false;
-    if(FILTRO.etapa&&!['curso','alarma','video','espera'].includes(FILTRO.etapa)&&s.etapa!==FILTRO.etapa)return false;
+    if(FILTRO.etapa==='incUIDE'&&!segInc(s))return false;
+    if(FILTRO.etapa&&!['curso','alarma','video','espera','incUIDE'].includes(FILTRO.etapa)&&s.etapa!==FILTRO.etapa)return false;
     if(fp==='__sin'&&s.responsable)return false;
     if(fp&&fp!=='__sin'&&s.responsable!==fp)return false;
     if(ff&&(ff==='__sin'?!!docTipo(a):a.flujo!==ff))return false;
@@ -817,11 +820,12 @@ function renderAsig(){
   document.getElementById('lista').innerHTML=h+(l.length?l.map(a=>{
     const s=ST[a.id],F=fechas(a),al=alarmas(a),n=al.length?al[0].n:0;
     const alH=n?'<div class="t2" style="color:'+(n>=3?'var(--danger)':n==2?'var(--warn)':'var(--muted)')+'">'+esc(al[0].txt)+(al.length>1?' · +'+(al.length-1):'')+'</div>':'';
-    return '<div class="arow'+(ABIERTA===a.id?' open':'')+'" onclick="toggle(\''+a.id+'\')"><div><div class="t1">'+esc(a.materia)+'</div><div class="t2">'+esc(a.programa)+' · '+a.metodologia+' · '+chipDoc(a)+(a.facultad?' · '+esc(facCorta(a.facultad)):'')+(a.novedad&&a.novedad.toUpperCase().startsWith('SI')?' · <b style="color:var(--danger)">Novedad UIDE</b>':'')+(vidDe(s).e==='sol'?' · 🎬 video pedido':'')+(s.espera?' · <b style="color:#6b7080">⏸ En espera</b>':'')+(trab(s).ini?' · <span style="color:var(--ok);font-weight:600">● trabajando</span>':msTrab(s)>0?' · trabajado '+fmtH(msTrab(s)):'')+'</div>'+alH+'</div><span>'+(s.responsable?esc(s.responsable)+(cubreDe(a,s)?'<div class="t2" style="color:#7c3aed">cubre '+esc(cubreDe(a,s))+'</div>':''):'<span class="badge b-warn">Sin asignar</span>')+'</span><span style="font-size:12px">'+proxHtml(a,s)+'<div class="t2">inicia '+fmtc(a.inicio)+'</div></span><span>'+estHtml(a,s)+(s.rondas||s.rc?'<div class="t2">'+[s.rondas?s.rondas+' ronda'+(s.rondas>1?'s':'')+' prof.':'',s.rc?s.rc+' coord.':''].filter(Boolean).join(' · ')+'</div>':'')+chipCal(a,s)+'</span><span class="dd" style="color:'+(n>=3?'var(--danger)':n==2?'var(--warn)':'var(--text)')+'">'+diasTxt(s,a)+'</span></div>';
+    return '<div class="arow'+(ABIERTA===a.id?' open':'')+'" onclick="toggle(\''+a.id+'\')"><div><div class="t1">'+esc(a.materia)+'</div><div class="t2">'+esc(a.programa)+' · '+a.metodologia+' · '+chipDoc(a)+(a.facultad?' · '+esc(facCorta(a.facultad)):'')+(a.novedad&&a.novedad.toUpperCase().startsWith('SI')?' · <b style="color:var(--danger)">Novedad UIDE</b>':'')+(vidDe(s).e==='sol'?' · 🎬 video pedido':'')+(s.espera?' · <b style="color:#6b7080">⏸ En espera</b>':'')+(segInc(s)?' · <b style="color:var(--danger)">⚠ Incidencia UIDE</b>':'')+(trab(s).ini?' · <span style="color:var(--ok);font-weight:600">● trabajando</span>':msTrab(s)>0?' · trabajado '+fmtH(msTrab(s)):'')+'</div>'+(FILTRO.etapa==='incUIDE'?segResumenFila(s):'')+alH+'</div><span>'+(s.responsable?esc(s.responsable)+(cubreDe(a,s)?'<div class="t2" style="color:#7c3aed">cubre '+esc(cubreDe(a,s))+'</div>':''):'<span class="badge b-warn">Sin asignar</span>')+'</span><span style="font-size:12px">'+proxHtml(a,s)+'<div class="t2">inicia '+fmtc(a.inicio)+'</div></span><span>'+estHtml(a,s)+(s.rondas||s.rc?'<div class="t2">'+[s.rondas?s.rondas+' ronda'+(s.rondas>1?'s':'')+' prof.':'',s.rc?s.rc+' coord.':''].filter(Boolean).join(' · ')+'</div>':'')+chipCal(a,s)+'</span><span class="dd" style="color:'+(n>=3?'var(--danger)':n==2?'var(--warn)':'var(--text)')+'">'+diasTxt(s,a)+'</span></div>';
   }).join(''):'<div class="empty">Sin resultados</div>');
   renderFicha();
 }
-function toggle(id){ABIERTA=ABIERTA===id?null:id;FICHA_TAB=null;renderAsig()}
+function toggle(id){ABIERTA=ABIERTA===id?null:id;FICHA_TAB=ABIERTA&&FILTRO.etapa==='incUIDE'?'seguimiento':null;renderAsig();
+  if(FICHA_TAB==='seguimiento')setTimeout(()=>{const t=document.querySelector('#ficha .fi-tabs');if(t)t.scrollIntoView({behavior:'smooth',block:'start'})},60)}
 
 const ITEMS_G=[['video','Video docente'],['ruta','Ruta de aprendizaje']];
 function itemsClase(a){const b=[['tema','Tema'],['qha','¿Qué hemos aprendido?'],['saber','Saber más (opcional)'],['test','Test']];
@@ -1385,6 +1389,9 @@ function segReg(e){const m=/^ev(\d{13})/.exec(e.id||'');return m?+m[1]:(e.ts||0)
 function segDe(e){const l=String(e.l||'');const m=/^Seguimiento UIDE: (.*?) · (.*?)(?: · ⚠ Incidencia)?(?: · Próx\. (\d{2})\/(\d{2})\/(\d{4}))?$/.exec(l);
   return {e,f:e.f,reg:segReg(e),tipo:m?m[1]:'',estado:m?m[2]:'',inc:l.indexOf(' · ⚠ Incidencia')>=0,prox:m&&m[5]?m[5]+'-'+m[4]+'-'+m[3]:'',txt:e.nota||'',por:e.por||''}}
 function segLista(s){return s.eventos.filter(e=>e.t==='segUIDE').map(segDe).sort((x,y)=>x.reg-y.reg)}
+function segInc(s){const L=segLista(s);return !!(L.length&&L[L.length-1].inc)}
+function segResumenFila(s){const L=segLista(s);const u=L[L.length-1];if(!u)return '';const t=u.txt.length>140?u.txt.slice(0,140)+'…':u.txt;
+  return '<div class="t2" style="margin-top:3px;color:var(--text)"><span class="seg-tag est">'+esc(u.estado)+'</span>'+(u.prox?'<span class="seg-tag '+(u.prox<=HOY?'inc':'px')+'">Próx. '+(u.prox===HOY?'hoy':fmt(u.prox))+'</span>':'')+'<span style="color:var(--muted)">'+fmt(u.f)+':</span> '+esc(t)+'</div>'}
 function segBadge(s){const L=segLista(s);if(!L.length)return '';const u=L[L.length-1];
   if(u.inc)return '<i class="r">!</i>';if(u.prox&&u.prox<=HOY&&u.estado!=='Cerrado')return '<i class="a">'+(u.prox<HOY?'vencido':'hoy')+'</i>';return '<i>'+L.length+'</i>'}
 function segChip(s){const L=segLista(s);if(!L.length)return '';const u=L[L.length-1];if(!u.inc&&!u.prox)return '';if(u.estado==='Cerrado'&&!u.inc)return '';
@@ -1690,7 +1697,7 @@ function preguntar(qq){const inp=document.getElementById('ay-q');const q=(qq||in
   try{COLA.push({accion:'guardar',hoja:'Preguntas',enc:JSON.stringify(['ID','Fecha','Pregunta','Respuesta mostrada','Encontrada']),fila:JSON.stringify(['pq'+Date.now(),new Date().toISOString(),q.slice(0,300),r.length?FAQ[r[0].i][0]:'',r.length?'Sí':'No'])});procesarCola()}catch(e){}}
 
 /* ── Versión del dashboard: súbela (AAAAMMDDnn) cada vez que se publica un contenidos.html nuevo ── */
-const DASHBOARD_VERSION = 2026121702;
+const DASHBOARD_VERSION = 2026121801;
 async function revisarVersionPublicada(){if(document.hidden||location.protocol==='file:')return;
   try{const r=await fetch(location.pathname+'?nv='+Date.now(),{cache:'no-store'});if(!r.ok)return;const m=/DASHBOARD_VERSION\s*=\s*(\d+)/.exec(await r.text());
     if(m&&+m[1]>DASHBOARD_VERSION)document.getElementById('ver-nueva').style.display='block'}catch(e){}}
